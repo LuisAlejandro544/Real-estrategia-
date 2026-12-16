@@ -1714,6 +1714,7 @@ impl WorldState {
             .province_by_id(path[1])
             .map(|p| p.terrain.as_str())
             .unwrap_or("llanura");
+        let days_per_hop = hop_days_for_terrain(next_terrain) * 0.75;
         let order_id = self.next_march_id;
         self.next_march_id += 1;
         self.march_orders.push(MarchOrder {
@@ -1724,7 +1725,7 @@ impl WorldState {
             path,
             step_idx: 0,
             progress_days: 0.0,
-            days_per_hop: hop_days_for_terrain(next_terrain) * 0.75,
+            days_per_hop,
             is_retreat: true,
         });
     }

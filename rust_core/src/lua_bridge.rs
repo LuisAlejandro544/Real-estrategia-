@@ -1058,8 +1058,8 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
             "load_game_slot",
             lua.create_function(move |_, slot: u8| {
                 let mut g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
-                let assets = g.assets.clone();
-                match save_system::load_from_slot(&assets, &mut g.world, slot) {
+                let g_ref = &mut *g;
+                match save_system::load_from_slot(&g_ref.assets, &mut g_ref.world, slot) {
                     Ok(meta) => Ok((true, format!("Cargado: {} ({})", meta.nation_name, meta.date_label))),
                     Err(e) => Ok((false, e)),
                 }
