@@ -206,7 +206,7 @@ impl EngineApp {
 #[cfg(target_os = "android")]
 mod android_jni {
     use super::*;
-    use std::ffi::{CStr, CString};
+    use std::ffi::CString;
     use std::ptr::NonNull;
     use std::sync::OnceLock;
 
@@ -254,6 +254,9 @@ mod android_jni {
     ];
 
     fn read_ndk_asset(mgr: *mut ndk_sys::AAssetManager, path: &str) -> Option<Vec<u8>> {
+        if mgr.is_null() {
+            return None;
+        }
         let cpath = CString::new(path).ok()?;
         unsafe {
             let asset = ndk_sys::AAssetManager_open(
@@ -302,8 +305,9 @@ mod android_jni {
         }
 
         if let Ok(mods_jstr) = env.get_string(&mods_dir) {
-            if let Ok(cstr) = CStr::from_ptr(mods_jstr.as_ptr()).to_str() {
-                registry.set_mods_dir(cstr);
+            let path_str: String = mods_jstr.into();
+            if !path_str.is_empty() {
+                registry.set_mods_dir(&path_str);
             }
         }
 
