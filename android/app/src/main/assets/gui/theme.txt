@@ -4,15 +4,21 @@
 
 theme = {
     name = "Cartografia Austral"
-    bg_panel = { 16 22 31 235 }
-    bg_card = { 24 33 46 242 }
-    bg_header = { 32 45 62 250 }
-    bg_button = { 38 56 76 245 }
+    bg_panel = { 16 22 31 238 }
+    bg_card = { 24 33 46 244 }
+    bg_inset = { 11 16 23 246 }
+    bg_badge = { 28 42 58 250 }
+    bg_header = { 32 45 62 252 }
+    bg_button = { 38 56 76 248 }
     bg_button_primary = { 176 132 42 255 }
     bg_button_danger = { 152 44 48 255 }
     bg_button_active = { 42 114 96 255 }
+    accent_gold = { 212 175 55 255 }
+    accent_emerald = { 46 156 112 255 }
+    accent_crimson = { 176 58 62 255 }
     border_gold = { 212 175 55 255 }
-    border_bronze = { 132 108 58 220 }
+    border_bronze = { 132 108 58 225 }
+    border_subtle = { 66 84 106 185 }
     text_primary = { 244 236 218 255 }
     text_secondary = { 184 194 208 255 }
     text_gold = { 242 204 96 255 }

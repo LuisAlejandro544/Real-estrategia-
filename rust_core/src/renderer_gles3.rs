@@ -33,11 +33,13 @@ uniform mat4 u_model;
 
 out vec3 v_normal;
 out vec3 v_world_pos;
+out vec3 v_obj_pos;
 out vec4 v_color;
 
 void main() {
     vec4 world = u_model * vec4(a_pos, 1.0);
     v_world_pos = world.xyz;
+    v_obj_pos = a_pos;
     v_normal = normalize(mat3(u_model) * a_normal);
     v_color = a_color;
     gl_Position = u_mvp * vec4(a_pos, 1.0);
@@ -48,6 +50,7 @@ const MAP_FS: &str = r#"#version 300 es
 precision highp float;
 in vec3 v_normal;
 in vec3 v_world_pos;
+in vec3 v_obj_pos;
 in vec4 v_color;
 
 uniform sampler2D u_palette;
@@ -76,32 +79,74 @@ void main() {
     vec3 l = normalize(u_light_dir);
     vec3 v = normalize(u_cam_pos - v_world_pos);
     float diff = max(dot(n, l), 0.0);
-    float ambient = 0.34;
 
     if (u_pass_mode == 0) {
-        vec3 deep = vec3(0.03, 0.11, 0.21);
-        vec3 shallow = vec3(0.06, 0.22, 0.36);
-        float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+        float radius = max(length(v_obj_pos), 0.001);
+        float lat = asin(clamp(v_obj_pos.y / radius, -1.0, 1.0)) * 57.2957795;
+        float lon = atan(-v_obj_pos.z, v_obj_pos.x) * 57.2957795;
+
+        float polar = smoothstep(15.0, 82.0, abs(lat));
+        vec3 mid_sea = vec3(0.042, 0.145, 0.255);
+        vec3 deep_sea = vec3(0.022, 0.082, 0.165);
+        vec3 sea_base = mix(mid_sea, deep_sea, polar);
+
+        // Cuadrícula cartográfica sutil cada 15 grados (sin costura en +/-180)
+        float d_lon = abs(mod(lon + 7.5, 15.0) - 7.5);
+        float d_lat = abs(mod(lat + 7.5, 15.0) - 7.5);
+        float raw_fw_lon = fwidth(lon);
+        float fw_lat = max(fwidth(lat), 0.04);
+        float g_lon = (raw_fw_lon > 10.0)
+            ? 0.0
+            : (1.0 - smoothstep(0.0, max(raw_fw_lon, 0.04) * 1.35, d_lon));
+        float g_lat = 1.0 - smoothstep(0.0, fw_lat * 1.35, d_lat);
+        float grid = max(g_lon, g_lat) * 0.16;
+
+        float rim = pow(1.0 - max(dot(n, v), 0.0), 3.4);
         vec3 half_v = normalize(l + v);
-        float spec = pow(max(dot(n, half_v), 0.0), 28.0) * 0.28;
-        vec3 col = mix(deep, shallow, diff) * (ambient + 0.75 * diff) + vec3(0.10, 0.24, 0.38) * rim + spec;
+        float spec = pow(max(dot(n, half_v), 0.0), 36.0) * 0.15;
+
+        vec3 col = sea_base * (0.42 + 0.65 * diff);
+        col = mix(col, vec3(0.14, 0.34, 0.48), grid);
+        col += vec3(0.14, 0.33, 0.54) * rim * 0.85 + spec;
         frag_color = vec4(col, 1.0);
         return;
     }
 
     if (u_pass_mode == 2) {
-        vec3 bcol = vec3(0.08, 0.09, 0.12) * (ambient + 0.7 * diff);
-        frag_color = vec4(bcol, 1.0);
+        // v_color.r codifica jerarquía: 1.0 internacional, 0.6 costa, 0.25 estatal interna
+        float cls = v_color.r;
+        vec3 bcol = vec3(0.07, 0.08, 0.10);
+        float alpha = 0.34;
+        if (cls > 0.8) {
+            bcol = vec3(0.05, 0.06, 0.08);
+            alpha = 0.86;
+        } else if (cls > 0.45) {
+            bcol = vec3(0.04, 0.10, 0.16);
+            alpha = 0.54;
+        }
+        bcol *= (0.55 + 0.45 * diff);
+        frag_color = vec4(bcol, alpha);
         return;
     }
 
     int pid = int(prov_id + 0.5);
     ivec2 pcoord = ivec2(pid & 127, pid >> 7);
     vec3 base_col = texelFetch(u_palette, pcoord, 0).rgb;
+    base_col = mix(base_col, vec3(0.82, 0.80, 0.74), 0.08);
+
+    // Sombreado orográfico según elevación y pendiente real del relieve
+    vec3 radial = normalize(v_obj_pos);
+    float elev = clamp((length(v_obj_pos) - 10.018) / 0.11, 0.0, 1.0);
+    float slope = 1.0 - clamp(dot(n, radial), 0.0, 1.0);
+    base_col *= (1.0 - 0.16 * slope);
+    base_col = mix(base_col, vec3(0.78, 0.74, 0.68), elev * 0.16);
+
+    float rim = pow(1.0 - max(dot(radial, v), 0.0), 3.6);
+    vec3 shaded = base_col * (0.42 + 0.60 * diff) + vec3(0.11, 0.24, 0.38) * rim * 0.42;
+
     if (abs(prov_id - u_selected_id) < 0.4 && u_selected_id > 0.5) {
-        base_col = mix(base_col, vec3(0.98, 0.84, 0.34), 0.52);
+        shaded = mix(shaded, vec3(0.98, 0.82, 0.34), 0.46) + vec3(0.08, 0.06, 0.01);
     }
-    vec3 shaded = base_col * (ambient + 0.78 * diff);
     frag_color = vec4(shaded, 1.0);
 }
 "#;
@@ -458,6 +503,8 @@ impl Gles3Renderer {
             self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.pick_fbo));
             self.gl.viewport(0, 0, self.width, self.height);
             self.gl.enable(glow::DEPTH_TEST);
+            self.gl.depth_mask(true);
+            self.gl.disable(glow::BLEND);
             self.gl.clear_color(0.0, 0.0, 0.0, 1.0);
             self.gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
 
@@ -507,13 +554,18 @@ impl Gles3Renderer {
 
             if ui.current_shows_globe() {
                 self.gl.enable(glow::DEPTH_TEST);
+                self.gl.depth_mask(true);
                 self.gl.disable(glow::BLEND);
                 let (mvp, model, cam_pos) = self.camera_matrices();
+                let forward = (-cam_pos).normalize();
+                let cam_right = forward.cross(Vec3::Y).normalize_or_zero();
+                let light_dir = (cam_pos - cam_right * 11.0 + Vec3::Y * 13.0).normalize();
+
                 self.gl.use_program(Some(self.map_prog));
                 set_mat4(&self.gl, self.map_prog, "u_mvp", &mvp);
                 set_mat4(&self.gl, self.map_prog, "u_model", &model);
                 set_vec3(&self.gl, self.map_prog, "u_cam_pos", cam_pos);
-                set_vec3(&self.gl, self.map_prog, "u_light_dir", (cam_pos + Vec3::new(14.0, 12.0, 10.0)).normalize());
+                set_vec3(&self.gl, self.map_prog, "u_light_dir", light_dir);
                 set_f32(&self.gl, self.map_prog, "u_selected_id", selected_prov_id.unwrap_or(0) as f32);
 
                 self.gl.active_texture(glow::TEXTURE0);
@@ -532,10 +584,15 @@ impl Gles3Renderer {
                     draw_mesh(&self.gl, m);
                 }
                 if show_borders {
+                    self.gl.enable(glow::BLEND);
+                    self.gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+                    self.gl.depth_mask(false);
                     set_i32(&self.gl, self.map_prog, "u_pass_mode", 2);
                     for bm in &self.border_meshes {
                         draw_mesh(&self.gl, bm);
                     }
+                    self.gl.depth_mask(true);
+                    self.gl.disable(glow::BLEND);
                 }
             }
 
@@ -568,20 +625,31 @@ impl Gles3Renderer {
 
         let mut rect_verts: Vec<f32> = Vec::new();
         let mut text_verts: Vec<f32> = Vec::new();
+        let border_bronze = ui.theme.color("border_bronze");
+        let border_gold = ui.theme.color("border_gold");
 
         for w in widgets {
             match w {
-                UiWidget::Panel { x, y, w: bw, h: bh, style, border, .. } => {
+                UiWidget::Panel { x, y, w: bw, h: bh, style, border, frame } => {
                     let px = x * vw;
                     let py = y * vh;
                     let pw = bw * vw;
                     let ph = bh * vh;
                     let col = ui.theme.color(style);
-                    push_quad(&mut rect_verts, px, py, pw, ph, col);
-                    if let Some(b_style) = border {
-                        let bcol = ui.theme.color(b_style);
-                        push_border(&mut rect_verts, px, py, pw, ph, 2.0 * scale, bcol);
-                    }
+                    let bcol = border.as_ref().map(|b| ui.theme.color(b));
+                    push_bevel_panel(
+                        &mut rect_verts,
+                        px,
+                        py,
+                        pw,
+                        ph,
+                        col,
+                        bcol,
+                        style,
+                        border.as_deref(),
+                        frame,
+                        scale,
+                    );
                 }
                 UiWidget::Button { x, y, w: bw, h: bh, text, bind, style, text_color, .. } => {
                     let px = x * vw;
@@ -589,17 +657,27 @@ impl Gles3Renderer {
                     let pw = bw * vw;
                     let ph = bh * vh;
                     let bg = ui.theme.color(style);
-                    push_quad(&mut rect_verts, px, py, pw, ph, bg);
-                    push_border(&mut rect_verts, px, py, pw, ph, 1.8 * scale, ui.theme.color("border_bronze"));
+                    push_bevel_button(
+                        &mut rect_verts,
+                        px,
+                        py,
+                        pw,
+                        ph,
+                        bg,
+                        style,
+                        border_bronze,
+                        border_gold,
+                        scale,
+                    );
 
                     let txt = ui.resolve_text(text, bind);
                     let tcol = ui.theme.color(text_color);
-                    let font_px = (14.0 * scale).round() as u32;
+                    let font_px = (13.5 * scale).round().clamp(10.0, (ph * 0.56).max(10.0)) as u32;
                     unsafe {
                         self.push_text_centered(&mut text_verts, txt, px, py, pw, ph, font_px, tcol);
                     }
                 }
-                UiWidget::Label { x, y, w: bw, text, bind, size, color, .. } => {
+                UiWidget::Label { x, y, w: bw, text, bind, size, color, align, .. } => {
                     let px = x * vw;
                     let py = y * vh;
                     let pw = bw * vw;
@@ -607,8 +685,24 @@ impl Gles3Renderer {
                     let tcol = ui.theme.color(color);
                     let font_px = (*size * scale).round().max(11.0) as u32;
                     unsafe {
-                        self.push_text_wrapped(&mut text_verts, txt, px, py, pw, font_px, tcol);
+                        self.push_text_wrapped(&mut text_verts, txt, px, py, pw, font_px, tcol, align);
                     }
+                }
+                UiWidget::Bar { x, y, w: bw, h: bh, value, bind, style, fill_style, border, .. } => {
+                    let px = x * vw;
+                    let py = y * vh;
+                    let pw = bw * vw;
+                    let ph = bh * vh;
+                    let frac = bind
+                        .as_ref()
+                        .and_then(|k| ui.bound_texts.get(k))
+                        .and_then(|s| s.parse::<f32>().ok())
+                        .unwrap_or(*value)
+                        .clamp(0.0, 1.0);
+                    let bg = ui.theme.color(style);
+                    let fill = ui.theme.color(fill_style);
+                    let bcol = border.as_ref().map(|b| ui.theme.color(b)).unwrap_or(border_bronze);
+                    push_gauge_bar(&mut rect_verts, px, py, pw, ph, frac, bg, fill, bcol, scale);
                 }
             }
         }
@@ -675,6 +769,7 @@ impl Gles3Renderer {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     unsafe fn push_text_wrapped(
         &mut self,
         out: &mut Vec<f32>,
@@ -684,11 +779,36 @@ impl Gles3Renderer {
         max_w: f32,
         px_size: u32,
         col: [f32; 4],
+        align: &str,
     ) {
         let line_h = (px_size as f32) * 1.28;
         let mut baseline = by + (px_size as f32);
 
         for raw_line in text.split('\n') {
+            if align == "center" || align == "right" {
+                let mut line_w = 0.0f32;
+                for ch in raw_line.chars() {
+                    let gm = unsafe { self.font.get_or_rasterize(&self.gl, ch, px_size) };
+                    line_w += gm.advance;
+                }
+                let mut cx = if align == "right" {
+                    bx + (max_w - line_w).max(0.0)
+                } else {
+                    bx + ((max_w - line_w) * 0.5).max(0.0)
+                };
+                for ch in raw_line.chars() {
+                    let gm = unsafe { self.font.get_or_rasterize(&self.gl, ch, px_size) };
+                    if gm.w > 0.0 && gm.h > 0.0 {
+                        let gx = cx + gm.xmin;
+                        let gy = baseline - gm.h - gm.ymin;
+                        push_tex_quad(out, gx, gy, gm.w, gm.h, gm.u0, gm.v0, gm.u1, gm.v1, col);
+                    }
+                    cx += gm.advance;
+                }
+                baseline += line_h;
+                continue;
+            }
+
             let mut cx = bx;
             for word in raw_line.split_inclusive(' ') {
                 let mut word_w = 0.0f32;
@@ -715,8 +835,39 @@ impl Gles3Renderer {
     }
 }
 
+fn tint_col(c: [f32; 4], delta: f32) -> [f32; 4] {
+    [
+        (c[0] + delta).clamp(0.0, 1.0),
+        (c[1] + delta).clamp(0.0, 1.0),
+        (c[2] + delta).clamp(0.0, 1.0),
+        c[3],
+    ]
+}
+
 fn push_quad(out: &mut Vec<f32>, x: f32, y: f32, w: f32, h: f32, col: [f32; 4]) {
     push_tex_quad(out, x, y, w, h, 0.0, 0.0, 0.0, 0.0, col);
+}
+
+fn push_gradient_quad(
+    out: &mut Vec<f32>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    top_col: [f32; 4],
+    bot_col: [f32; 4],
+) {
+    let verts = [
+        (x, y, top_col),
+        (x + w, y, top_col),
+        (x + w, y + h, bot_col),
+        (x, y, top_col),
+        (x + w, y + h, bot_col),
+        (x, y + h, bot_col),
+    ];
+    for (vx, vy, c) in verts {
+        out.extend_from_slice(&[vx, vy, 0.0, 0.0, c[0], c[1], c[2], c[3]]);
+    }
 }
 
 fn push_border(out: &mut Vec<f32>, x: f32, y: f32, w: f32, h: f32, t: f32, col: [f32; 4]) {
@@ -724,6 +875,198 @@ fn push_border(out: &mut Vec<f32>, x: f32, y: f32, w: f32, h: f32, t: f32, col: 
     push_quad(out, x, y + h - t, w, t, col);
     push_quad(out, x, y, t, h, col);
     push_quad(out, x + w - t, y, t, h, col);
+}
+
+fn push_corner_ornaments(
+    out: &mut Vec<f32>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    arm: f32,
+    thick: f32,
+    col: [f32; 4],
+) {
+    if w < arm * 2.6 || h < arm * 2.6 {
+        return;
+    }
+    // Superior izquierda
+    push_quad(out, x, y, arm, thick, col);
+    push_quad(out, x, y, thick, arm, col);
+    // Superior derecha
+    push_quad(out, x + w - arm, y, arm, thick, col);
+    push_quad(out, x + w - thick, y, thick, arm, col);
+    // Inferior izquierda
+    push_quad(out, x, y + h - thick, arm, thick, col);
+    push_quad(out, x, y + h - arm, thick, arm, col);
+    // Inferior derecha
+    push_quad(out, x + w - arm, y + h - thick, arm, thick, col);
+    push_quad(out, x + w - thick, y + h - arm, thick, arm, col);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_bevel_panel(
+    out: &mut Vec<f32>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    bg_col: [f32; 4],
+    border_col: Option<[f32; 4]>,
+    style: &str,
+    border_name: Option<&str>,
+    frame: &str,
+    scale: f32,
+) {
+    let is_divider = frame == "divider" || (h <= 4.5 * scale && w > h * 5.0) || (w <= 4.5 * scale && h > w * 5.0);
+    if is_divider {
+        push_quad(out, x, y, w, h, bg_col);
+        if w > h {
+            push_quad(out, x + w * 0.15, y, w * 0.70, (h * 0.45).max(1.0), tint_col(bg_col, 0.18));
+        }
+        return;
+    }
+
+    let is_inset = frame == "inset" || style == "bg_inset";
+    if is_inset {
+        push_gradient_quad(out, x, y, w, h, tint_col(bg_col, -0.015), tint_col(bg_col, 0.02));
+        let sh = 2.0 * scale;
+        push_quad(out, x, y, w, sh, [0.0, 0.0, 0.0, 0.42]);
+        push_quad(out, x, y, sh, h, [0.0, 0.0, 0.0, 0.36]);
+        push_quad(out, x, y + h - 1.0 * scale, w, 1.0 * scale, [1.0, 1.0, 1.0, 0.06]);
+        if let Some(bc) = border_col {
+            push_border(out, x, y, w, h, 1.4 * scale, bc);
+        }
+        return;
+    }
+
+    if w > 36.0 * scale && h > 36.0 * scale {
+        let off = 2.5 * scale;
+        push_quad(out, x + off, y + off, w, h, [0.01, 0.015, 0.03, 0.34]);
+    }
+
+    let top_c = if style == "bg_header" {
+        tint_col(bg_col, 0.055)
+    } else {
+        tint_col(bg_col, 0.032)
+    };
+    let bot_c = tint_col(bg_col, -0.024);
+    push_gradient_quad(out, x, y, w, h, top_c, bot_c);
+
+    // Brillo especular sutil superior tipo marco metálico
+    push_quad(out, x + 2.0 * scale, y + 1.5 * scale, (w - 4.0 * scale).max(0.0), 1.2 * scale, [0.96, 0.92, 0.80, 0.09]);
+
+    if let Some(bc) = border_col {
+        let bt = 1.8 * scale;
+        push_border(out, x, y, w, h, bt, bc);
+
+        let is_ornate = frame == "ornate" || border_name == Some("border_gold");
+        if is_ornate && w > 48.0 * scale && h > 36.0 * scale {
+            let mut inner_bc = bc;
+            inner_bc[3] *= 0.28;
+            let inset = 4.0 * scale;
+            push_border(out, x + inset, y + inset, w - inset * 2.0, h - inset * 2.0, 1.0 * scale, inner_bc);
+            push_corner_ornaments(out, x, y, w, h, 10.0 * scale, 2.5 * scale, bc);
+        }
+    }
+
+    if style == "bg_header" {
+        let trim = border_col.unwrap_or([0.83, 0.69, 0.22, 0.85]);
+        push_quad(out, x, y + h - 2.0 * scale, w, 2.0 * scale, trim);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_bevel_button(
+    out: &mut Vec<f32>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    bg_col: [f32; 4],
+    style: &str,
+    border_bronze: [f32; 4],
+    border_gold: [f32; 4],
+    scale: f32,
+) {
+    let sh_off = 2.0 * scale;
+    push_quad(out, x + 1.0 * scale, y + sh_off, w, h, [0.0, 0.0, 0.0, 0.38]);
+
+    let top_c = tint_col(bg_col, 0.06);
+    let bot_c = tint_col(bg_col, -0.05);
+    push_gradient_quad(out, x, y, w, h, top_c, bot_c);
+
+    // Bisel 3D interno (arriba/izquierda claro, abajo/derecha oscuro)
+    let bv = 1.2 * scale;
+    push_quad(out, x + bv, y + bv, (w - bv * 2.0).max(0.0), bv, [1.0, 0.98, 0.90, 0.16]);
+    push_quad(out, x + bv, y + bv, bv, (h - bv * 2.0).max(0.0), [1.0, 0.98, 0.90, 0.11]);
+    push_quad(out, x + bv, y + h - bv * 2.0, (w - bv * 2.0).max(0.0), bv, [0.0, 0.0, 0.0, 0.26]);
+
+    let frame_col = if style == "bg_button_primary" {
+        border_gold
+    } else if style == "bg_button_active" {
+        tint_col(bg_col, 0.20)
+    } else {
+        border_bronze
+    };
+    push_border(out, x, y, w, h, 1.6 * scale, frame_col);
+
+    // Detalle lateral discreto en botones amplios de acento
+    if w > 88.0 * scale && h > 26.0 * scale && (style == "bg_button_primary" || style == "bg_button_active") {
+        let pip_w = 3.0 * scale;
+        let pip_h = h * 0.48;
+        let pip_y = y + (h - pip_h) * 0.5;
+        let pip_col = if style == "bg_button_primary" {
+            [0.98, 0.88, 0.54, 0.72]
+        } else {
+            [0.62, 0.94, 0.80, 0.65]
+        };
+        push_quad(out, x + 4.0 * scale, pip_y, pip_w, pip_h, pip_col);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_gauge_bar(
+    out: &mut Vec<f32>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    frac: f32,
+    bg_col: [f32; 4],
+    fill_col: [f32; 4],
+    border_col: [f32; 4],
+    scale: f32,
+) {
+    push_gradient_quad(out, x, y, w, h, tint_col(bg_col, -0.02), tint_col(bg_col, 0.02));
+    push_quad(out, x, y, w, 1.6 * scale, [0.0, 0.0, 0.0, 0.45]);
+
+    let pad = 2.0 * scale;
+    let inner_w = (w - pad * 2.0).max(0.0);
+    let inner_h = (h - pad * 2.0).max(0.0);
+    let fill_w = inner_w * frac.clamp(0.0, 1.0);
+    if fill_w > 1.0 && inner_h > 1.0 {
+        push_gradient_quad(
+            out,
+            x + pad,
+            y + pad,
+            fill_w,
+            inner_h,
+            tint_col(fill_col, 0.12),
+            tint_col(fill_col, -0.08),
+        );
+        if fill_w > 4.0 * scale {
+            push_quad(
+                out,
+                x + pad + fill_w - 2.0 * scale,
+                y + pad,
+                2.0 * scale,
+                inner_h,
+                tint_col(fill_col, 0.25),
+            );
+        }
+    }
+    push_border(out, x, y, w, h, 1.5 * scale, border_col);
 }
 
 #[allow(clippy::too_many_arguments)]

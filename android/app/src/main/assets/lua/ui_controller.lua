@@ -91,9 +91,16 @@ local function refresh_hud()
 
     local cfg = engine.get_settings_summary()
     if cfg then
+        local borders_txt = cfg.borders and "Visibles" or "Ocultas"
+        engine.set_ui_text("settings_borders_val", cfg.borders and "VISIBLES (Activadas)" or "OCULTAS (Desactivadas)")
+        engine.set_ui_text("settings_borders_btn", cfg.borders and "OCULTAR" or "MOSTRAR")
+        engine.set_ui_text("settings_sens_val", string.format("%.1fx", cfg.sensitivity))
+        local sens_frac = math.max(0.0, math.min(1.0, (cfg.sensitivity - 0.4) / 2.0))
+        engine.set_ui_text("settings_sens_bar", string.format("%.3f", sens_frac))
+
         engine.set_ui_text("settings_summary", string.format(
-            "Fronteras 3D: %s | Sensibilidad táctil: %.1fx\nEstados globales cargados: %d | Motor: Rust + %s",
-            cfg.borders and "Visibles" or "Ocultas", cfg.sensitivity, cfg.province_count, _VERSION
+            "API Gráfica: OpenGL ES 3.0\nEstados reales: %d\nFronteras 3D: %s\nSensibilidad: %.1fx\nMotor Script: %s\nMods activos: %d",
+            cfg.province_count, borders_txt, cfg.sensitivity, _VERSION, cfg.active_mods
         ))
         engine.set_ui_text("mods_status_text", string.format(
             "Carpeta de mods: %s\nArchivos moddeados activos: %d\nMotor de scripts: %s",
@@ -364,10 +371,47 @@ handlers.on_verify_lua = function()
     engine.set_ui_text("mods_status_text", "Motor Lua activo: " .. _VERSION .. " integrado en Rust vía mlua.")
 end
 
-handlers.on_toggle_borders = function() engine.toggle_borders(); refresh_hud() end
-handlers.on_focus_latam    = function() engine.focus_latam(); refresh_hud() end
-handlers.on_sens_down      = function() engine.adjust_sensitivity(-0.2); refresh_hud() end
-handlers.on_sens_up        = function() engine.adjust_sensitivity(0.2); refresh_hud() end
+handlers.on_toggle_borders = function()
+    engine.toggle_borders()
+    engine.set_ui_text("settings_cam_hint", "Visibilidad de fronteras 3D actualizada.")
+    refresh_hud()
+end
+handlers.on_focus_latam = function()
+    engine.focus_latam()
+    engine.set_ui_text("settings_cam_hint", "Cámara centrada en Latinoamérica.")
+    refresh_hud()
+end
+handlers.on_focus_usa = function()
+    engine.focus_nation("USA")
+    engine.set_ui_text("settings_cam_hint", "Cámara centrada en Norteamérica.")
+    refresh_hud()
+end
+handlers.on_focus_europe = function()
+    engine.focus_nation("ESP")
+    engine.set_ui_text("settings_cam_hint", "Cámara centrada en Europa Occidental.")
+    refresh_hud()
+end
+handlers.on_sens_down = function()
+    engine.adjust_sensitivity(-0.2)
+    refresh_hud()
+end
+handlers.on_sens_reset = function()
+    local cfg = engine.get_settings_summary()
+    if cfg then
+        engine.adjust_sensitivity(1.0 - cfg.sensitivity)
+    end
+    engine.set_ui_text("settings_cam_hint", "Sensibilidad táctil restablecida a 1.0x.")
+    refresh_hud()
+end
+handlers.on_sens_up = function()
+    engine.adjust_sensitivity(0.2)
+    refresh_hud()
+end
+handlers.on_reload_ui_settings = function()
+    local count = engine.reload_mods()
+    engine.set_ui_text("settings_cam_hint", string.format("Interfaz .txt y scripts recargados (%d mods activos).", count))
+    refresh_hud()
+end
 
 function on_button_click(handler_name)
     local fn = handlers[handler_name]

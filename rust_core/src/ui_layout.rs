@@ -19,15 +19,21 @@ pub struct UiTheme {
 impl Default for UiTheme {
     fn default() -> Self {
         let mut colors = HashMap::new();
-        colors.insert("bg_panel".into(), [0.06, 0.09, 0.12, 0.92]);
-        colors.insert("bg_card".into(), [0.09, 0.13, 0.18, 0.95]);
-        colors.insert("bg_header".into(), [0.13, 0.18, 0.24, 0.98]);
-        colors.insert("bg_button".into(), [0.15, 0.22, 0.30, 0.96]);
+        colors.insert("bg_panel".into(), [0.06, 0.09, 0.12, 0.93]);
+        colors.insert("bg_card".into(), [0.09, 0.13, 0.18, 0.96]);
+        colors.insert("bg_inset".into(), [0.04, 0.06, 0.09, 0.96]);
+        colors.insert("bg_badge".into(), [0.11, 0.16, 0.23, 0.98]);
+        colors.insert("bg_header".into(), [0.13, 0.18, 0.24, 0.99]);
+        colors.insert("bg_button".into(), [0.15, 0.22, 0.30, 0.97]);
         colors.insert("bg_button_primary".into(), [0.69, 0.52, 0.16, 1.0]);
         colors.insert("bg_button_danger".into(), [0.60, 0.17, 0.19, 1.0]);
         colors.insert("bg_button_active".into(), [0.16, 0.45, 0.38, 1.0]);
+        colors.insert("accent_gold".into(), [0.83, 0.69, 0.22, 1.0]);
+        colors.insert("accent_emerald".into(), [0.18, 0.61, 0.44, 1.0]);
+        colors.insert("accent_crimson".into(), [0.69, 0.23, 0.24, 1.0]);
         colors.insert("border_gold".into(), [0.83, 0.69, 0.22, 1.0]);
-        colors.insert("border_bronze".into(), [0.52, 0.42, 0.23, 0.86]);
+        colors.insert("border_bronze".into(), [0.52, 0.42, 0.23, 0.88]);
+        colors.insert("border_subtle".into(), [0.26, 0.33, 0.42, 0.72]);
         colors.insert("text_primary".into(), [0.96, 0.93, 0.85, 1.0]);
         colors.insert("text_secondary".into(), [0.72, 0.76, 0.82, 1.0]);
         colors.insert("text_gold".into(), [0.95, 0.80, 0.38, 1.0]);
@@ -55,6 +61,7 @@ pub enum UiWidget {
         h: f32,
         style: String,
         border: Option<String>,
+        frame: String,
     },
     Label {
         id: String,
@@ -66,6 +73,7 @@ pub enum UiWidget {
         bind: Option<String>,
         size: f32,
         color: String,
+        align: String,
     },
     Button {
         id: String,
@@ -78,6 +86,18 @@ pub enum UiWidget {
         style: String,
         text_color: String,
         on_click: String,
+    },
+    Bar {
+        id: String,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        value: f32,
+        bind: Option<String>,
+        style: String,
+        fill_style: String,
+        border: Option<String>,
     },
 }
 
@@ -237,6 +257,7 @@ fn parse_screen_block(entries: &[TxtEntry]) -> UiScreen {
                 h: block_f32(blk, "h", 0.2),
                 style: block_str(blk, "style").unwrap_or("bg_panel").to_string(),
                 border: block_str(blk, "border").map(|s| s.to_string()),
+                frame: block_str(blk, "frame").unwrap_or("auto").to_string(),
             }),
             "label" => widgets.push(UiWidget::Label {
                 id: block_str(blk, "id").unwrap_or("").to_string(),
@@ -248,6 +269,7 @@ fn parse_screen_block(entries: &[TxtEntry]) -> UiScreen {
                 bind: block_get(blk, "bind").and_then(|v| v.as_atom()).map(|s| s.to_string()),
                 size: block_f32(blk, "size", 14.0),
                 color: block_str(blk, "color").unwrap_or("text_primary").to_string(),
+                align: block_str(blk, "align").unwrap_or("left").to_string(),
             }),
             "button" => widgets.push(UiWidget::Button {
                 id: block_str(blk, "id").unwrap_or("").to_string(),
@@ -260,6 +282,18 @@ fn parse_screen_block(entries: &[TxtEntry]) -> UiScreen {
                 style: block_str(blk, "style").unwrap_or("bg_button").to_string(),
                 text_color: block_str(blk, "text_color").unwrap_or("text_primary").to_string(),
                 on_click: block_str(blk, "on_click").unwrap_or("").to_string(),
+            }),
+            "bar" => widgets.push(UiWidget::Bar {
+                id: block_str(blk, "id").unwrap_or("").to_string(),
+                x: block_f32(blk, "x", 0.0),
+                y: block_f32(blk, "y", 0.0),
+                w: block_f32(blk, "w", 0.2),
+                h: block_f32(blk, "h", 0.03),
+                value: block_f32(blk, "value", 0.5).clamp(0.0, 1.0),
+                bind: block_get(blk, "bind").and_then(|v| v.as_atom()).map(|s| s.to_string()),
+                style: block_str(blk, "style").unwrap_or("bg_inset").to_string(),
+                fill_style: block_str(blk, "fill_style").unwrap_or("accent_gold").to_string(),
+                border: block_str(blk, "border").map(|s| s.to_string()),
             }),
             _ => {}
         }

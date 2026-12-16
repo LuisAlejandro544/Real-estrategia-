@@ -260,12 +260,7 @@ impl WorldState {
             let is_latam = block_bool(blk, "is_latam", false);
 
             if !nations.contains_key(&owner_iso) {
-                let hash = owner_iso
-                    .bytes()
-                    .fold(0u32, |acc, b| acc.wrapping_mul(31).wrapping_add(b as u32));
-                let r = 65 + ((hash & 0x7F) as u8);
-                let g = 75 + (((hash >> 7) & 0x7F) as u8);
-                let b = 70 + (((hash >> 14) & 0x7F) as u8);
+                let [r, g, b] = cartographic_country_color(&owner_iso);
                 let display = country_names
                     .get(&owner_iso)
                     .cloned()
@@ -753,44 +748,48 @@ impl WorldState {
             let idx = pid * 4;
             let [r, g, b] = match self.map_mode {
                 1 => match p.terrain.as_str() {
-                    "andes" => [142, 118, 94],
-                    "montana" => [124, 128, 116],
-                    "selva" => [34, 118, 56],
-                    "desierto" => [206, 178, 116],
-                    "costa" => [88, 152, 102],
-                    _ => [102, 156, 86],
+                    "andes" => [156, 126, 94],
+                    "montana" => [136, 134, 118],
+                    "selva" => [52, 124, 68],
+                    "desierto" => [204, 178, 124],
+                    "costa" => [96, 152, 102],
+                    _ => [106, 154, 92],
                 },
                 2 => {
                     if p.owner_iso == self.player_iso {
-                        [44, 168, 98]
+                        [54, 164, 104]
                     } else if let Some(rel) = self
                         .nations
                         .get(&self.player_iso)
                         .and_then(|n| n.relations.get(&p.owner_iso))
                     {
                         if rel.at_war {
-                            [196, 46, 52]
+                            [188, 56, 60]
                         } else if rel.allied {
-                            [56, 132, 214]
+                            [64, 136, 204]
                         } else if rel.trade {
-                            [214, 176, 58]
+                            [208, 172, 68]
                         } else {
-                            [112, 120, 130]
+                            [112, 120, 132]
                         }
                     } else {
-                        [112, 120, 130]
+                        [112, 120, 132]
                     }
                 }
                 3 => {
-                    let s = ((p.base_tax * 12 + p.buildings as i32 * 24).min(240)).max(40) as u8;
-                    [40, s, (255 - s / 2)]
+                    let t = ((p.base_tax * 10 + p.buildings as i32 * 22) as f32 / 220.0).clamp(0.0, 1.0);
+                    [
+                        (64.0 + 72.0 * t) as u8,
+                        (104.0 + 96.0 * t) as u8,
+                        (152.0 - 68.0 * t) as u8,
+                    ]
                 }
-                // Modo 4: Mapa de calor de PIB estatal
+                // Modo 4: Mapa de calor de PIB estatal (azul pizarra -> esmeralda -> dorado)
                 4 => {
-                    let log_g = ((p.gdp_md.max(10) as f32).log10() - 1.5).clamp(0.0, 4.5) / 4.5;
-                    let r_c = (48.0 + 200.0 * log_g) as u8;
-                    let g_c = (72.0 + 165.0 * log_g) as u8;
-                    let b_c = (68.0 - 40.0 * log_g) as u8;
+                    let t = (((p.gdp_md.max(10) as f32).log10() - 1.5) / 4.5).clamp(0.0, 1.0);
+                    let r_c = (46.0 + 186.0 * (t * t)) as u8;
+                    let g_c = (78.0 + 126.0 * t) as u8;
+                    let b_c = (118.0 - 62.0 * t) as u8;
                     [r_c, g_c, b_c]
                 }
                 _ => self
@@ -806,4 +805,44 @@ impl WorldState {
         }
         rgba
     }
+}
+
+/// Genera un color cartográfico HSL equilibrado y determinista por código ISO.
+fn cartographic_country_color(iso: &str) -> [u8; 3] {
+    let mut hash: u32 = 2166136261;
+    for b in iso.bytes() {
+        hash ^= b as u32;
+        hash = hash.wrapping_mul(16777619);
+    }
+    let hue = ((hash as f32 * 0.6180339887) % 1.0).abs();
+    let sat = 0.40 + (((hash >> 8) & 0xFF) as f32 / 255.0) * 0.16;
+    let lit = 0.48 + (((hash >> 16) & 0xFF) as f32 / 255.0) * 0.15;
+    hsl_to_rgb(hue, sat, lit)
+}
+
+fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [u8; 3] {
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    let hue2rgb = |mut t: f32| -> f32 {
+        if t < 0.0 {
+            t += 1.0;
+        }
+        if t > 1.0 {
+            t -= 1.0;
+        }
+        if t < 1.0 / 6.0 {
+            return p + (q - p) * 6.0 * t;
+        }
+        if t < 0.5 {
+            return q;
+        }
+        if t < 2.0 / 3.0 {
+            return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+        }
+        p
+    };
+    let r = (hue2rgb(h + 1.0 / 3.0) * 255.0).round().clamp(0.0, 255.0) as u8;
+    let g = (hue2rgb(h) * 255.0).round().clamp(0.0, 255.0) as u8;
+    let b = (hue2rgb(h - 1.0 / 3.0) * 255.0).round().clamp(0.0, 255.0) as u8;
+    [r, g, b]
 }
