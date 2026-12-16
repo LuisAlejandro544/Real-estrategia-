@@ -1,11 +1,11 @@
 # .github/workflows/build-apk.yml
-# Pipeline automático para compilar el .apk (32 y 64 bits) sin necesitar PC.
+# Pipeline automático para compilar APKs Debug separados por arquitectura móvil (32 y 64 bits) sin necesitar PC.
 # Incluye:
 #   1) Pruebas unitarias en Rust (cargo test) con Lua 5.5 y mapa .glb real.
-#   2) Instalación de Android NDK y cargo-ndk para arm64-v8a, armeabi-v7a y x86_64.
-#   3) Compilación del APK Release firmado (listo para teléfono / Uptodown).
+#   2) Instalación de Android NDK y cargo-ndk solo para arm64-v8a y armeabi-v7a (omite x86_64/PC).
+#   3) Compilación de APKs Debug separados por arquitectura para depuración en teléfono.
 
-name: Compilar APK Territorio Austral
+name: Compilar APK Debug Territorio Austral
 
 on:
   push:
@@ -26,10 +26,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Instalar Rust estable (última versión) y targets Android 32/64 bits
+      - name: Instalar Rust estable (última versión) y targets móviles (arm64 / armv7)
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          targets: aarch64-linux-android,armv7-linux-androideabi
 
       - name: Ejecutar pruebas unitarias de Rust y Lua 5.5
         working-directory: rust_core
@@ -70,28 +70,22 @@ jobs:
       - name: Configurar caché y entorno Gradle (Wrapper 9.9.4)
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Generar keystore temporal para firma de APK (Uptodown / sideload)
-        working-directory: android
-        run: |
-          mkdir -p keystore
-          if [ ! -f keystore/release.jks ]; then
-            keytool -genkeypair -v \
-              -keystore keystore/release.jks \
-              -alias territorio_key \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "${{ secrets.KEYSTORE_PASSWORD || 'territorio2027' }}" \
-              -keypass "${{ secrets.KEY_PASSWORD || 'territorio2027' }}" \
-              -dname "CN=TerritorioAustral,O=Indie,C=LATAM"
-          fi
-
-      - name: Compilar APK Release con gradlew (incluye Rust via preBuild -> buildRustCore)
+      - name: Compilar APKs Debug separados por arquitectura (incluye Rust via preBuild -> buildRustCore)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleDebug --no-daemon
 
-      - name: Subir APK listo para descargar e instalar en el teléfono
+      - name: Subir APK Debug arm64-v8a (64 bits)
         uses: actions/upload-artifact@v6
         with:
-          name: TerritorioAustral-APK
-          path: android/app/build/outputs/apk/release/*.apk
+          name: TerritorioAustral-Debug-arm64-v8a
+          path: android/app/build/outputs/apk/debug/*arm64-v8a*.apk
+          if-no-files-found: error
+
+      - name: Subir APK Debug armeabi-v7a (32 bits)
+        uses: actions/upload-artifact@v6
+        with:
+          name: TerritorioAustral-Debug-armeabi-v7a
+          path: android/app/build/outputs/apk/debug/*armeabi-v7a*.apk
+          if-no-files-found: error

@@ -206,7 +206,8 @@ impl EngineApp {
 #[cfg(target_os = "android")]
 mod android_jni {
     use super::*;
-    use std::ffi::CString;
+    use std::ffi::{c_void, CString};
+    use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::ptr::NonNull;
     use std::sync::OnceLock;
 
@@ -214,10 +215,85 @@ mod android_jni {
     use jni::sys::{jfloat, jint, jlong};
     use jni::JNIEnv;
 
-    static EGL_LIB: OnceLock<bool> = OnceLock::new();
+    static LOG_INIT: OnceLock<()> = OnceLock::new();
 
-    unsafe extern "C" {
-        fn eglGetProcAddress(procname: *const std::ffi::c_char) -> *const std::ffi::c_void;
+    struct AndroidGlLibs {
+        gles3: *mut c_void,
+        gles2: *mut c_void,
+        egl_get_proc: Option<unsafe extern "C" fn(*const std::ffi::c_char) -> *const c_void>,
+    }
+
+    unsafe impl Send for AndroidGlLibs {}
+    unsafe impl Sync for AndroidGlLibs {}
+
+    static GL_LIBS: OnceLock<AndroidGlLibs> = OnceLock::new();
+
+    fn ensure_android_logging() {
+        LOG_INIT.get_or_init(|| {
+            android_logger::init_once(
+                android_logger::Config::default()
+                    .with_max_level(log::LevelFilter::Info)
+                    .with_tag("TerritorioAustral"),
+            );
+            std::panic::set_hook(Box::new(|info| {
+                log::error!("PANIC en rust_core: {info}");
+            }));
+        });
+    }
+
+    fn get_gl_libs() -> &'static AndroidGlLibs {
+        GL_LIBS.get_or_init(|| unsafe {
+            let gles3 = libc::dlopen(c"libGLESv3.so".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+            let gles2 = libc::dlopen(c"libGLESv2.so".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+            let egl = libc::dlopen(c"libEGL.so".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+            let egl_get_proc = if !egl.is_null() {
+                let sym = libc::dlsym(egl, c"eglGetProcAddress".as_ptr());
+                if !sym.is_null() {
+                    Some(std::mem::transmute::<
+                        *mut c_void,
+                        unsafe extern "C" fn(*const std::ffi::c_char) -> *const c_void,
+                    >(sym))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            AndroidGlLibs {
+                gles3,
+                gles2,
+                egl_get_proc,
+            }
+        })
+    }
+
+    fn resolve_gl_proc(name: &str) -> *const c_void {
+        let Ok(cname) = CString::new(name) else {
+            return std::ptr::null();
+        };
+        let libs = get_gl_libs();
+        unsafe {
+            if !libs.gles3.is_null() {
+                let p = libc::dlsym(libs.gles3, cname.as_ptr());
+                if !p.is_null() {
+                    return p;
+                }
+            }
+            if !libs.gles2.is_null() {
+                let p = libc::dlsym(libs.gles2, cname.as_ptr());
+                if !p.is_null() {
+                    return p;
+                }
+            }
+            let p_default = libc::dlsym(libc::RTLD_DEFAULT, cname.as_ptr());
+            if !p_default.is_null() {
+                return p_default;
+            }
+            if let Some(egl_fn) = libs.egl_get_proc {
+                return egl_fn(cname.as_ptr());
+            }
+        }
+        std::ptr::null()
     }
 
     const PRELOAD_ASSETS: &[&str] = &[
@@ -265,16 +341,28 @@ mod android_jni {
                 ndk_sys::AASSET_MODE_BUFFER as i32,
             );
             let ptr = NonNull::new(asset)?;
-            let len = ndk_sys::AAsset_getLength64(ptr.as_ptr()) as usize;
-            let mut buf = vec![0u8; len];
-            let read = ndk_sys::AAsset_read(ptr.as_ptr(), buf.as_mut_ptr().cast(), len);
-            ndk_sys::AAsset_close(ptr.as_ptr());
-            if read >= 0 {
-                buf.truncate(read as usize);
-                Some(buf)
-            } else {
-                None
+            let raw_len = ndk_sys::AAsset_getLength64(ptr.as_ptr());
+            if raw_len < 0 {
+                ndk_sys::AAsset_close(ptr.as_ptr());
+                return None;
             }
+            let len = raw_len as usize;
+            let mut buf = vec![0u8; len];
+            let mut offset = 0usize;
+            while offset < len {
+                let chunk = ndk_sys::AAsset_read(
+                    ptr.as_ptr(),
+                    buf[offset..].as_mut_ptr().cast(),
+                    len - offset,
+                );
+                if chunk <= 0 {
+                    break;
+                }
+                offset += chunk as usize;
+            }
+            ndk_sys::AAsset_close(ptr.as_ptr());
+            buf.truncate(offset);
+            Some(buf)
         }
     }
 
@@ -285,43 +373,43 @@ mod android_jni {
         asset_manager: JObject,
         mods_dir: JString,
     ) -> jlong {
-        let _ = EGL_LIB.get_or_init(|| {
-            android_logger::init_once(
-                android_logger::Config::default().with_max_level(log::LevelFilter::Info),
-            );
-            true
-        });
+        ensure_android_logging();
 
-        let mgr_ptr = unsafe {
-            ndk_sys::AAssetManager_fromJava(env.get_native_interface(), asset_manager.as_raw())
-        };
-        let mut registry = AssetRegistry::new();
-        for path in PRELOAD_ASSETS {
-            if let Some(bytes) = read_ndk_asset(mgr_ptr, path) {
-                registry.insert_base_asset(path, bytes);
-            } else {
-                log::warn!("Asset faltante en APK: {path}");
+        let res = catch_unwind(AssertUnwindSafe(|| {
+            let mgr_ptr = unsafe {
+                ndk_sys::AAssetManager_fromJava(env.get_native_interface(), asset_manager.as_raw())
+            };
+            let mut registry = AssetRegistry::new();
+            for path in PRELOAD_ASSETS {
+                if let Some(bytes) = read_ndk_asset(mgr_ptr, path) {
+                    registry.insert_base_asset(path, bytes);
+                } else {
+                    log::warn!("Asset faltante en APK: {path}");
+                }
             }
-        }
 
-        if let Ok(mods_jstr) = env.get_string(&mods_dir) {
-            let path_str: String = mods_jstr.into();
-            if !path_str.is_empty() {
-                registry.set_mods_dir(&path_str);
+            if let Ok(mods_jstr) = env.get_string(&mods_dir) {
+                let path_str: String = mods_jstr.into();
+                if !path_str.is_empty() {
+                    registry.set_mods_dir(&path_str);
+                }
             }
-        }
 
-        let gl = unsafe {
-            GlowContext::from_loader_function(|name| {
-                let cname = CString::new(name).unwrap_or_default();
-                eglGetProcAddress(cname.as_ptr())
-            })
-        };
+            let gl = unsafe { GlowContext::from_loader_function(resolve_gl_proc) };
 
-        match unsafe { EngineApp::new(gl, registry) } {
-            Ok(app) => Box::into_raw(Box::new(app)) as jlong,
-            Err(err) => {
-                log::error!("Error inicializando EngineApp: {err}");
+            match unsafe { EngineApp::new(gl, registry) } {
+                Ok(app) => Box::into_raw(Box::new(app)) as usize as jlong,
+                Err(err) => {
+                    log::error!("Error inicializando EngineApp: {err}");
+                    0
+                }
+            }
+        }));
+
+        match res {
+            Ok(handle) => handle,
+            Err(_) => {
+                log::error!("Panic capturado en nativeInit");
                 0
             }
         }
@@ -338,8 +426,10 @@ mod android_jni {
         if handle == 0 {
             return;
         }
-        let app = unsafe { &mut *(handle as *mut EngineApp) };
-        unsafe { app.resize(width, height) };
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let app = unsafe { &mut *(handle as usize as *mut EngineApp) };
+            unsafe { app.resize(width, height) };
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -351,8 +441,10 @@ mod android_jni {
         if handle == 0 {
             return;
         }
-        let app = unsafe { &mut *(handle as *mut EngineApp) };
-        unsafe { app.render_frame() };
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let app = unsafe { &mut *(handle as usize as *mut EngineApp) };
+            unsafe { app.render_frame() };
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -366,8 +458,10 @@ mod android_jni {
         if handle == 0 {
             return;
         }
-        let app = unsafe { &mut *(handle as *mut EngineApp) };
-        app.on_tap(x, y);
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let app = unsafe { &mut *(handle as usize as *mut EngineApp) };
+            app.on_tap(x, y);
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -381,8 +475,10 @@ mod android_jni {
         if handle == 0 {
             return;
         }
-        let app = unsafe { &mut *(handle as *mut EngineApp) };
-        app.on_drag(dx, dy);
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let app = unsafe { &mut *(handle as usize as *mut EngineApp) };
+            app.on_drag(dx, dy);
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -395,8 +491,10 @@ mod android_jni {
         if handle == 0 {
             return;
         }
-        let app = unsafe { &mut *(handle as *mut EngineApp) };
-        app.on_zoom(scale);
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let app = unsafe { &mut *(handle as usize as *mut EngineApp) };
+            app.on_zoom(scale);
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -408,8 +506,8 @@ mod android_jni {
         if handle == 0 {
             return;
         }
-        unsafe {
-            drop(Box::from_raw(handle as *mut EngineApp));
-        }
+        let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+            drop(Box::from_raw(handle as usize as *mut EngineApp));
+        }));
     }
 }

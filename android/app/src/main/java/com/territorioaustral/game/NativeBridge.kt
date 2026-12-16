@@ -6,10 +6,16 @@
 package com.territorioaustral.game
 
 import android.content.res.AssetManager
+import android.util.Log
 
 object NativeBridge {
     init {
-        System.loadLibrary("estrategia_core")
+        try {
+            System.loadLibrary("estrategia_core")
+        } catch (e: UnsatisfiedLinkError) {
+            Log.e("TerritorioAustral", "No se pudo cargar libestrategia_core.so", e)
+            throw e
+        }
     }
 
     external fun nativeInit(assetManager: AssetManager, modsDir: String): Long

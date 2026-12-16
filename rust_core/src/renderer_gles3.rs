@@ -807,6 +807,8 @@ unsafe fn init_pick_target(
     w: i32,
     h: i32,
 ) {
+    let safe_w = w.max(1);
+    let safe_h = h.max(1);
     unsafe {
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
         gl.bind_texture(glow::TEXTURE_2D, Some(tex));
@@ -814,8 +816,8 @@ unsafe fn init_pick_target(
             glow::TEXTURE_2D,
             0,
             glow::RGBA8 as i32,
-            w,
-            h,
+            safe_w,
+            safe_h,
             0,
             glow::RGBA,
             glow::UNSIGNED_BYTE,
@@ -826,8 +828,10 @@ unsafe fn init_pick_target(
         gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
 
         gl.bind_renderbuffer(glow::RENDERBUFFER, Some(rbo));
-        gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT16, w, h);
+        gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT16, safe_w, safe_h);
         gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, Some(rbo));
+        gl.bind_texture(glow::TEXTURE_2D, None);
+        gl.bind_renderbuffer(glow::RENDERBUFFER, None);
         gl.bind_framebuffer(glow::FRAMEBUFFER, None);
     }
 }

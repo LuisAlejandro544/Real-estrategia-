@@ -1,11 +1,10 @@
 // android/app/build.gradle.kts
 // Configuración de compilación del módulo Android (:app).
 // Incluye obligatoriamente la tarea `buildRustCore` mediante `cargo-ndk` para compilar
-// `rust_core` (Rust + mlua Lua 5.5 + OpenGL ES 3.0) hacia arquitecturas de 32 y 64 bits:
+// `rust_core` (Rust + mlua Lua 5.5 + OpenGL ES 3.0) hacia arquitecturas móviles de 32 y 64 bits:
 //   - arm64-v8a (ARM 64-bit)
 //   - armeabi-v7a (ARM 32-bit)
-//   - x86_64 (64-bit emulador / dispositivos x86)
-// Prepara el .apk firmado listo para instalación directa o publicación en Uptodown.
+// Omite x86_64 (PC) y genera APKs separados por arquitectura en modo Debug/Release.
 
 plugins {
     id("com.android.application")
@@ -22,9 +21,14 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+    }
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
         }
     }
 
@@ -82,14 +86,13 @@ val jniLibsDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
 
 val buildRustCore by tasks.registering(Exec::class) {
     group = "rust"
-    description = "Compila rust_core (Rust + Lua 5.5 + OpenGL ES 3.0) para arm64-v8a, armeabi-v7a y x86_64 usando cargo-ndk."
+    description = "Compila rust_core (Rust + Lua 5.5 + OpenGL ES 3.0) para arm64-v8a y armeabi-v7a usando cargo-ndk."
     workingDir = rustCoreDir
     commandLine(
         "cargo", "ndk",
         "-P", "26",
         "-t", "arm64-v8a",
         "-t", "armeabi-v7a",
-        "-t", "x86_64",
         "-o", jniLibsDir.absolutePath,
         "build", "--release"
     )

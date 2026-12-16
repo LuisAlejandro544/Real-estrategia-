@@ -8,6 +8,7 @@ package com.territorioaustral.game
 import android.content.Context
 import android.content.res.AssetManager
 import android.opengl.GLSurfaceView
+import android.util.Log
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -20,6 +21,7 @@ class GameGLSurfaceView(
     private val modsDirPath: String
 ) : GLSurfaceView(context) {
 
+    @Volatile
     private var nativeHandle: Long = 0L
     private val scaleDetector: ScaleGestureDetector
     private val gestureDetector: GestureDetector
@@ -33,8 +35,18 @@ class GameGLSurfaceView(
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                 if (nativeHandle != 0L) {
                     NativeBridge.nativeDestroy(nativeHandle)
+                    nativeHandle = 0L
                 }
-                nativeHandle = NativeBridge.nativeInit(assetManager, modsDirPath)
+                nativeHandle = try {
+                    NativeBridge.nativeInit(assetManager, modsDirPath).also { handle ->
+                        if (handle == 0L) {
+                            Log.e("TerritorioAustral", "nativeInit devolvió handle 0")
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.e("TerritorioAustral", "Fallo al inicializar motor nativo Rust", t)
+                    0L
+                }
             }
 
             override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
