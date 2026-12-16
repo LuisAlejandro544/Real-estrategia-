@@ -1,0 +1,19 @@
+# gui/popup_border_warning.txt
+# Aviso táctico al intentar cruzar territorio extranjero sin guerra ni pase territorial.
+
+popup = {
+    id = "border_warning"
+
+    panel = { id = "bw_card" x = 0.220 y = 0.180 w = 0.560 h = 0.600 style = "bg_panel" border = "border_gold" }
+    panel = { id = "bw_hdr"  x = 0.220 y = 0.180 w = 0.560 h = 0.095 style = "bg_header" border = "border_bronze" }
+
+    flag   = { id = "bw_flag"  x = 0.236 y = 0.194 w = 0.068 h = 0.068 bind = "border_target_flag" border = "border_gold" }
+    label  = { id = "bw_title" x = 0.314 y = 0.200 w = 0.380 h = 0.054 text = "FRONTERA EXTRANJERA" size = 18 color = "text_gold" align = "left" }
+    button = { id = "bw_close" x = 0.710 y = 0.194 w = 0.056 h = 0.066 text = "X" style = "bg_button" text_color = "text_primary" on_click = "on_border_cancel" }
+
+    label = { id = "bw_body" x = 0.244 y = 0.292 w = 0.512 h = 0.180 text = "Este territorio pertenece a otro país." bind = "border_warning_body" size = 13 color = "text_primary" align = "left" }
+
+    button = { id = "bw_btn_pass"   x = 0.244 y = 0.486 w = 0.512 h = 0.082 text = "PEDIR PACTO DE PASE TERRITORIAL" style = "bg_button_active" text_color = "text_primary" on_click = "on_border_request_pass" }
+    button = { id = "bw_btn_war"    x = 0.244 y = 0.580 w = 0.512 h = 0.082 text = "DECLARAR GUERRA" bind = "border_war_btn_txt" style = "bg_button_danger" text_color = "text_primary" on_click = "on_border_declare_war" }
+    button = { id = "bw_btn_cancel" x = 0.244 y = 0.674 w = 0.512 h = 0.076 text = "CANCELAR MARCHA" style = "bg_button" text_color = "text_primary" on_click = "on_border_cancel" }
+}

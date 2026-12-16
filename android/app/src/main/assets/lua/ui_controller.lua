@@ -17,6 +17,8 @@ UI.selected_unit_id = "infantry"
 UI.recruit_qty = 1
 UI.military_feedback = "Elige la cantidad (1x, 3x o 5x) y pulsa CONFIRMAR RECLUTAMIENTO."
 UI.mods_feedback = "Motor activo: " .. _VERSION .. " integrado en Rust vía mlua."
+UI.saves_feedback = "Elige una ranura para guardar o cargar tu campaña."
+UI.saves_return_screen = "main_menu"
 
 local DEFAULT_UNITS = {
     infantry = {
@@ -68,7 +70,8 @@ local function refresh_hud()
 
         engine.set_ui_text("hud_player_flag", player.iso)
         engine.set_ui_text("hud_nation_name", player.short_name)
-        engine.set_ui_text("hud_treasury", string.format("Tesoro: %d (+%d/mes)", player.treasury, player.net_income))
+        engine.set_ui_text("hud_treasury", string.format("Tesoro: %d (+%d/m)", player.treasury, player.net_income))
+        engine.set_ui_text("hud_belligerence", string.format("Belic: %d", player.belligerence or 0))
         engine.set_ui_text("hud_gdp_pop", string.format("PIB: %s | Pob: %s", format_gdp(player.gdp_md), format_pop(player.population)))
         engine.set_ui_text("hud_manpower", string.format("Reclutas: %s | %d bat.", format_pop(player.manpower), bats))
         local speed_txt = player.is_paused and "PAUSA" or ("x" .. tostring(player.speed))
@@ -106,8 +109,8 @@ local function refresh_hud()
         end
 
         engine.set_ui_text("military_summary", string.format(
-            "Líder: %s\nRasgo: %s\nBatallones: %d (~%s efec.) | Poder: %d\nTesoro: %d Oro | Reclutas: %s\nDespliegue: %s%s",
-            player.president_name, player.trait_label, bats, format_pop(eff_troops), player.total_power,
+            "Líder: %s\nRasgo: %s\nBatallones: %d (~%s efec.) | Moral: %d%%\nTesoro: %d Oro | Reclutas: %s\nDespliegue: %s%s",
+            player.president_name, player.trait_label, bats, format_pop(eff_troops), player.avg_morale or 100,
             player.treasury, format_pop(player.manpower), deploy_target, deploy_note
         ))
 
@@ -162,7 +165,12 @@ local function refresh_hud()
         engine.set_ui_text("tax_policy_label", "Presión Fiscal: " .. (tax_names[player.tax_level] or "Media"))
 
         local allies = engine.get_active_allies_summary()
-        engine.set_ui_text("diplo_allies_summary", allies or "Alianzas activas: Ninguna")
+        engine.set_ui_text("diplo_allies_summary", string.format(
+            "%s\nBelicosidad actual: %d (-1/mes)\nReclamaciones activas: %d",
+            allies or "Alianzas activas: Ninguna",
+            player.belligerence or 0,
+            player.active_claims_count or 0
+        ))
     end
 
     local sel_ns = engine.get_nation_info(UI.selected_nation_iso)
@@ -179,28 +187,151 @@ local function refresh_hud()
     local prov = engine.get_selected_province()
     if prov then
         local p_bats = prov.battalions or prov.divisions or 0
+        local t_lbl = prov.terrain_label or prov.terrain or "Llanura"
+        local atk_pct = prov.terrain_attack_pct or 0
+        local def_pct = prov.terrain_defense_pct or 0
+        local cap_tag = prov.is_capital and " • Capital" or ""
         engine.set_ui_text("prov_popup_flag", prov.owner_iso)
         engine.set_ui_text("selected_province_summary", string.format("Estado activo: %s (%s)", prov.name, prov.owner_name))
-        engine.set_ui_text("prov_popup_name", prov.name)
-        engine.set_ui_text("prov_popup_owner", string.format("País: %s • Terreno: %s", prov.owner_name, prov.terrain))
+        engine.set_ui_text("prov_popup_name", prov.is_capital and (prov.name .. " [CAPITAL]") or prov.name)
+        engine.set_ui_text("prov_popup_owner", string.format("País: %s%s • %s", prov.owner_name, cap_tag, t_lbl))
+
+        local extra_line = ""
+        if prov.battle then
+            extra_line = string.format(
+                "\nCombate (%dd): %s %d (%d%%) vs %s %d (%d%%)",
+                prov.battle.days_elapsed,
+                prov.battle.attacker_iso, prov.battle.attacker_battalions, prov.battle.attacker_morale or 100,
+                prov.battle.defender_iso, prov.battle.defender_battalions, prov.battle.defender_morale or 100
+            )
+        elseif prov.has_claim then
+            extra_line = "\nReclamación lista (Guerra +5 | Toma +20 belic.)"
+        elseif (prov.claim_fab_days_remaining or 0) > 0 then
+            extra_line = string.format(
+                "\nReuniendo pruebas: faltan %d/%d días",
+                prov.claim_fab_days_remaining, prov.claim_fab_total_days
+            )
+        end
+
+        local garrison_line = (p_bats > 0)
+            and string.format("Guarnición: %d bat. (~%s) | Moral: %d%%", p_bats, format_pop(p_bats * 800), prov.morale or 100)
+            or "Guarnición: 0 batallones"
+
         engine.set_ui_text("prov_popup_stats", string.format(
-            "Población: %s | PIB Estatal: %s\nGuarnición: %d bat. (~%s efec.) | Edif: %d",
-            format_pop(prov.population), format_gdp(prov.gdp_md), p_bats, format_pop(p_bats * 800), prov.buildings
+            "Terreno: Atq %+d%% | Def %+d%% | Edif: %d\nPob: %s | PIB: %s\n%s%s",
+            atk_pct, def_pct, prov.buildings,
+            format_pop(prov.population), format_gdp(prov.gdp_md),
+            garrison_line, extra_line
         ))
-        local can_origin = (player and prov.owner_iso == player.iso and p_bats > 0)
+
+        local is_own = (player and prov.owner_iso == player.iso)
+        local can_origin = (is_own and p_bats > 0)
         engine.set_ui_text("style_pp_btn_origin", can_origin and "bg_button_active" or "bg_button")
+
+        if is_own then
+            engine.set_ui_text("prov_claim_btn_txt", "TERRITORIO PROPIO")
+            engine.set_ui_text("style_pp_btn_claim", "bg_button")
+        elseif prov.has_claim then
+            engine.set_ui_text("prov_claim_btn_txt", "EN RECLAMACIÓN (+5 guerra / +20 toma)")
+            engine.set_ui_text("style_pp_btn_claim", "bg_button_primary")
+        elseif (prov.claim_fab_days_remaining or 0) > 0 then
+            engine.set_ui_text("prov_claim_btn_txt", string.format(
+                "REUNIENDO PRUEBAS (%d/%d d.)",
+                prov.claim_fab_days_remaining, prov.claim_fab_total_days
+            ))
+            engine.set_ui_text("style_pp_btn_claim", "bg_button_active")
+        else
+            engine.set_ui_text("prov_claim_btn_txt", "REUNIR PRUEBAS REALES/FALSAS")
+            engine.set_ui_text("style_pp_btn_claim", "bg_button")
+        end
+    end
+
+    if type(engine.get_pending_border_prompt) == "function" then
+        local bp = engine.get_pending_border_prompt()
+        if bp then
+            engine.set_ui_text("border_target_flag", bp.target_iso)
+            engine.set_ui_text("border_warning_body", string.format(
+                "El territorio %s pertenece a %s.\n\n" ..
+                "Tus batallones no cruzarán sin permiso. Puedes pedir un Pacto de Pase Territorial o declarar la guerra.\n\n" ..
+                "Declarar guerra aquí suma +%d de belicosidad%s.",
+                bp.target_prov_name, bp.target_name, bp.war_belligerence_cost,
+                bp.war_belligerence_cost <= 5 and " (tienes reclamación)." or " (sin reclamación)."
+            ))
+            engine.set_ui_text("border_war_btn_txt", string.format("DECLARAR GUERRA (+%d BELIC.)", bp.war_belligerence_cost))
+        end
+    end
+
+    if type(engine.get_pending_capitulation) == "function" then
+        local cap = engine.get_pending_capitulation()
+        if cap then
+            engine.set_ui_text("cap_loser_flag", cap.loser_iso)
+            engine.set_ui_text("cap_title_text", "¡CAPITULACIÓN DE " .. string.upper(cap.loser_name) .. "!")
+            engine.set_ui_text("cap_body_text", string.format(
+                "%s agotó sus recursos y tropas y ha capitulado ante ti.\n\n" ..
+                "Territorios restantes: %d (en reclamación: %d).\n" ..
+                "• Cada territorio en reclamación suma +20 belicosidad.\n" ..
+                "• Cada territorio SIN reclamación suma +80 belicosidad.\n" ..
+                "• Reparaciones disponibles: +%d Oro.",
+                cap.loser_name, cap.total_remaining_provs, cap.claimed_count, cap.reparations_gold
+            ))
+            engine.set_ui_text("cap_btn_claims_txt", string.format(
+                "ANEXAR %d RECLAMACIONES (+%d BELIC.) + %d ORO",
+                cap.claimed_count, cap.bell_claims, cap.reparations_gold
+            ))
+            engine.set_ui_text("cap_btn_all_txt", string.format(
+                "ANEXIÓN TOTAL: %d TERRITORIOS (+%d BELIC.)",
+                cap.total_remaining_provs, cap.bell_all
+            ))
+            engine.set_ui_text("cap_btn_rep_txt", string.format(
+                "FIRMAR PAZ Y REPARACIONES (+%d ORO, +0 BELIC.)",
+                cap.reparations_gold
+            ))
+        end
+    end
+
+    if type(engine.list_save_slots) == "function" then
+        local slots = engine.list_save_slots()
+        local auto_on = player and (player.autosave_enabled ~= false) or true
+        engine.set_ui_text("saves_autosave_btn", auto_on and "AUTO-GUARDADO MENSUAL: ON" or "AUTO-GUARDADO MENSUAL: OFF")
+        engine.set_ui_text("style_sv_auto_tog", auto_on and "bg_button_active" or "bg_button")
+        if slots then
+            for _, s in ipairs(slots) do
+                local idx = s.slot
+                engine.set_ui_text("save_flag_" .. idx, s.exists and s.nation_iso or "")
+                if s.exists then
+                    local kind = s.is_autosave and "AUTO-GUARDADO" or ("RANURA " .. idx)
+                    engine.set_ui_text("save_title_" .. idx, string.format("%s • %s (%s)", kind, s.nation_name, s.date_label))
+                    engine.set_ui_text("save_info_" .. idx, string.format(
+                        "Tesoro: %d Oro | Batallones: %d | Belicosidad: %d\n%s",
+                        s.treasury, s.battalions, s.belligerence, s.saved_at_label
+                    ))
+                else
+                    engine.set_ui_text("save_title_" .. idx, s.is_autosave and "AUTO-GUARDADO MENSUAL (VACÍO)" or ("RANURA MANUAL " .. idx .. " (VACÍA)"))
+                    engine.set_ui_text("save_info_" .. idx, s.saved_at_label or "Sin partida guardada.")
+                end
+            end
+        end
+        engine.set_ui_text("saves_feedback", UI.saves_feedback)
     end
 
     local target = engine.get_nation_info(UI.diplo_target_iso)
     if target then
         local rel = engine.get_relation(UI.diplo_target_iso)
-        local state_lbl = rel.at_war and "EN GUERRA" or (rel.allied and "ALIADO" or (rel.trade and "Pacto Comercial" or "Neutral"))
+        local state_lbl = rel.at_war and "EN GUERRA"
+            or (rel.allied and "ALIADO"
+            or (rel.military_access and "Pase Territorial"
+            or (rel.trade and "Pacto Comercial" or "Neutral")))
+        local claim_note = rel.has_claim_on_target and " | Con Reclamación" or ""
         engine.set_ui_text("diplo_target_flag", target.iso)
         engine.set_ui_text("diplo_target_name", string.format("%s (%s)", target.name, target.iso))
         engine.set_ui_text("diplo_target_status", string.format(
-            "Relación: %+d (%s) | PIB: %s\nLíder: %s",
-            rel.score, state_lbl, format_gdp(target.gdp_md), target.president_name
+            "Relación: %+d (%s%s) | PIB: %s\nLíder: %s",
+            rel.score, state_lbl, claim_note, format_gdp(target.gdp_md), target.president_name
         ))
+        engine.set_ui_text("diplo_pass_btn_txt",
+            rel.military_access and "REVOCAR PASE TERRITORIAL" or "PEDIR PACTO DE PASE TERRITORIAL")
+        engine.set_ui_text("style_dip_act_pass",
+            rel.military_access and "bg_button_primary" or "bg_button_active")
         engine.set_ui_text("diplo_feedback", UI.diplo_feedback)
     end
 
@@ -309,6 +440,23 @@ function on_hud_sync()
     refresh_hud()
 end
 
+function on_border_permission_needed()
+    if UI.current_screen == "campaign" then
+        open_popup("border_warning")
+    else
+        pcall(refresh_hud)
+    end
+end
+
+function on_capitulation_pending()
+    if UI.current_screen == "campaign" then
+        engine.set_paused(true)
+        open_popup("capitulation_modal")
+    else
+        pcall(refresh_hud)
+    end
+end
+
 -- Llamado por Rust cada vez que avanza un mes en tiempo real (cada 30 días de simulación)
 function on_month_tick()
     if type(run_ai_minor_month) == "function" then
@@ -392,6 +540,13 @@ handlers.on_open_parliament = function() goto_screen("parliament") end
 handlers.on_open_research   = function() goto_screen("research") end
 handlers.on_open_mods       = function() goto_screen("mods") end
 handlers.on_open_settings   = function() goto_screen("settings") end
+handlers.on_open_saves      = function()
+    UI.saves_return_screen = (UI.current_screen == "campaign") and "campaign" or "main_menu"
+    goto_screen("saves")
+end
+handlers.on_back_from_saves = function()
+    goto_screen(UI.saves_return_screen or "main_menu")
+end
 handlers.on_open_pause      = function() engine.set_paused(true); open_popup("pause_modal") end
 handlers.on_close_popup     = function() close_popup() end
 
@@ -559,7 +714,61 @@ handlers.on_cancel_march = function()
 end
 
 handlers.on_prov_march = function()
-    engine.march_to_selected()
+    local status = engine.march_to_selected()
+    if status == "needs_border" then
+        open_popup("border_warning")
+        return
+    end
+    close_popup()
+end
+
+handlers.on_prov_fabricate_claim = function()
+    local prov = engine.get_selected_province()
+    if prov and type(engine.start_claim_fabrication) == "function" then
+        engine.start_claim_fabrication(prov.id)
+    end
+    refresh_hud()
+end
+
+handlers.on_border_declare_war = function()
+    if type(engine.resolve_border_prompt) == "function" then
+        engine.resolve_border_prompt("war")
+    end
+    close_popup()
+end
+
+handlers.on_border_request_pass = function()
+    if type(engine.resolve_border_prompt) == "function" then
+        engine.resolve_border_prompt("pass")
+    end
+    close_popup()
+end
+
+handlers.on_border_cancel = function()
+    if type(engine.resolve_border_prompt) == "function" then
+        engine.resolve_border_prompt("cancel")
+    end
+    close_popup()
+end
+
+handlers.on_cap_annex_claims = function()
+    if type(engine.resolve_capitulation) == "function" then
+        engine.resolve_capitulation("annex_claims")
+    end
+    close_popup()
+end
+
+handlers.on_cap_annex_all = function()
+    if type(engine.resolve_capitulation) == "function" then
+        engine.resolve_capitulation("annex_all")
+    end
+    close_popup()
+end
+
+handlers.on_cap_reparations = function()
+    if type(engine.resolve_capitulation) == "function" then
+        engine.resolve_capitulation("reparations")
+    end
     close_popup()
 end
 
@@ -574,6 +783,13 @@ end
 handlers.on_diplo_trade = function()
     if type(evaluate_lua_diplomacy) == "function" then
         UI.diplo_feedback = evaluate_lua_diplomacy(UI.diplo_target_iso, "trade")
+    end
+    refresh_hud()
+end
+
+handlers.on_diplo_pass = function()
+    if type(evaluate_lua_diplomacy) == "function" then
+        UI.diplo_feedback = evaluate_lua_diplomacy(UI.diplo_target_iso, "military_access")
     end
     refresh_hud()
 end
@@ -600,10 +816,71 @@ handlers.on_diplo_call_allies = function()
 end
 
 handlers.on_diplo_war = function()
+    local rel = engine.get_relation(UI.diplo_target_iso)
+    local cost = (rel and rel.has_claim_on_target) and 5 or 10
     engine.declare_war(UI.diplo_target_iso)
-    UI.diplo_feedback = "¡Guerra declarada contra " .. UI.diplo_target_iso .. "! La IA pesada de Rust coordina los frentes."
+    UI.diplo_feedback = string.format(
+        "¡Guerra declarada contra %s (+%d belicosidad)! La IA de Rust coordina los frentes.",
+        UI.diplo_target_iso, cost
+    )
     refresh_hud()
 end
+
+-- Sistema de Guardado (1 Auto-guardado mensual + 3 Ranuras Manuales)
+handlers.on_toggle_autosave = function()
+    if type(engine.toggle_autosave) == "function" then
+        local on = engine.toggle_autosave()
+        UI.saves_feedback = on
+            and "Auto-guardado mensual ACTIVADO (se guarda al final de cada mes)."
+            or "Auto-guardado mensual DESACTIVADO."
+    end
+    refresh_hud()
+end
+
+local function handle_save_slot(slot)
+    if type(engine.save_game_slot) == "function" then
+        local ok, msg = engine.save_game_slot(slot)
+        UI.saves_feedback = msg or (ok and "Partida guardada." or "Error al guardar.")
+    end
+    refresh_hud()
+end
+
+local function handle_load_slot(slot)
+    if type(engine.load_game_slot) == "function" then
+        local ok, msg = engine.load_game_slot(slot)
+        UI.saves_feedback = msg or (ok and "Partida cargada." or "Error al cargar.")
+        if ok then
+            local p = engine.get_player_summary()
+            if p and p.iso then
+                engine.focus_nation(p.iso)
+            end
+            goto_screen("campaign")
+            return
+        end
+    end
+    refresh_hud()
+end
+
+local function handle_delete_slot(slot)
+    if type(engine.delete_save_slot) == "function" then
+        local _, msg = engine.delete_save_slot(slot)
+        UI.saves_feedback = msg or "Ranura limpiada."
+    end
+    refresh_hud()
+end
+
+handlers.on_save_slot_1 = function() handle_save_slot(1) end
+handlers.on_save_slot_2 = function() handle_save_slot(2) end
+handlers.on_save_slot_3 = function() handle_save_slot(3) end
+
+handlers.on_load_slot_0 = function() handle_load_slot(0) end
+handlers.on_load_slot_1 = function() handle_load_slot(1) end
+handlers.on_load_slot_2 = function() handle_load_slot(2) end
+handlers.on_load_slot_3 = function() handle_load_slot(3) end
+
+handlers.on_delete_slot_1 = function() handle_delete_slot(1) end
+handlers.on_delete_slot_2 = function() handle_delete_slot(2) end
+handlers.on_delete_slot_3 = function() handle_delete_slot(3) end
 
 -- Parlamento (Próximamente) e Investigación Global (Próximamente)
 handlers.on_parl_bill_tax = function() if type(on_parliament_bill_preview) == "function" then on_parliament_bill_preview("Reforma Tributaria del PIB") end end

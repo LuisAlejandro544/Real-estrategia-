@@ -18,17 +18,24 @@
    - `icons/infantry_helmet.webp` e `icons/flags_atlas.webp` (`1088x720`, generado por `scripts/build_flags_atlas.py` junto con `data/flags_uv.txt`) están comprimidos en **WebP lossless** y almacenados sin recompresión en el `.apk` (`androidResources.noCompress` incluye `"webp"`).
    - `renderer_gles3.rs` los decodifica en Rust mediante `image-webp` (`0.2`, pure Rust MIT/Apache-2.0) y los vincula a `TEXTURE1` (`u_helmet_tex`) y `TEXTURE2` (`u_flags_tex`) dentro del mismo shader unificado `UI_FS` (`mode = -2.0` y `-3.0`), conservando un único draw call para la UI Lua.
 
-4. **Sistema de Batallones, Marchas en Tiempo Real e IA Realista:**
-   - `game_state.rs` modela guarniciones por estado en **Batallones (`battalions`, ~800 efectivos)** con `seed_initial_battalions()` en los hubs principales y órdenes de movimiento `MarchOrder` interpoladas día a día (`advance_march_orders_one_day()`) según terreno (`hop_days_for_terrain`) y combate al llegar (`resolve_battalion_entry()`).
-   - El jugador puede pulsar `"MOVER BATALLONES DESDE AQUÍ"` (`engine.set_march_origin`) y tocar cualquier destino en el globo para trazar y ejecutar una marcha en tiempo real; `draw_battalion_markers()` proyecta rutas punteadas, barras de progreso, banderas y contadores sobre el globo.
-   - `compute_recruitment_hubs(iso)` y `ai_recruit_realistic()` restringen el reclutamiento de la IA exclusivamente a la capital y hasta 1–2 urbes clave según el tamaño/PIB del país, evitando spam en provincias rurales y respetando `realistic_battalion_cap()`.
+4. **Terrenos (%), Moralidad, Captura, Combate Multi-Día, Belicosidad y Capitales en el Mapa:**
+   - `game_state.rs` asigna modificadores porcentuales de ataque/defensa por terreno (`terrain_modifiers`: `andes` -20%/+45%, `montana` -15%/+35%, `selva` -15%/+28%, `desierto` -10%/+12%, `costa` +5%/+10%, `llanura` +10%/0%), visibles en `gui/popup_province.txt`.
+   - Modela guarniciones en **Batallones (`battalions`, ~800 efectivos)** con **moralidad (`morale`, 0–100%)**, marchas `MarchOrder`, combates multi-día `ActiveBattle`, reclamaciones (`ClaimFabrication`), `PendingBorderPrompt` y `PendingCapitulation`.
+   - Intentar marchar hacia territorio extranjero sin guerra ni permiso devuelve `MarchDispatchOutcome::NeedsBorderPermission` y abre `gui/popup_border_warning.txt` para **Declarar Guerra** o **Pedir Pacto de Pase Territorial** (`military_access`), sin guerras automáticas.
+   - Durante los combates de varios días, la baja moral reduce el rendimiento (`morale_combat_factor`) y aumenta la vulnerabilidad; las derrotas disminuyen la moral, los batallones derrotados con baja moral o pocas tropas (o cercados sin ruta segura) son **capturados y borrados del mapa**, y en otro caso se retiran (`find_safe_retreat_path()`). Las guarniciones recuperan moral al descansar.
+   - `renderer_gles3.rs` (`draw_battalion_markers()`) dibuja **iconos de estrella dorada en las capitales nacionales** (`CapitalMapMarker`), distintivos de combate en curso y **barras de moral** en cada ficha de batallón/marcha.
+   - Fabricar reclamación (`start_claim_fabrication`) tarda 20–30 días. Declarar guerra suma `+10` de belicosidad (`+5` con reclamación); conquistar o anexar estados suma `+80` (`+20` con reclamación) y decae `-1/mes`. Cuando un enemigo colapsa (`check_capitulation`), el jugador elige términos de paz en `gui/popup_capitulation.txt`.
+   - `compute_recruitment_hubs(iso)` y `ai_recruit_realistic()` restringen el reclutamiento de la IA exclusivamente a la capital y hasta 1–2 urbes clave según el tamaño/PIB del país.
 
 5. **Renderizado UI en Lua 5.5 + `.txt` con Shader SDF en OpenGL ES 3.0:**
    - `ui_layout.rs` parsea `gui/theme.txt` y `gui/*.txt` (incluyendo bloques/frames `img:<ruta>` y `flag` con `bind`/`iso`) con un contador de revisión (`UiLayoutState::revision`).
    - `ui_lua.rs` (`UiLuaRenderer`) sincroniza `UI_THEME`, `UI_SCALARS`, `UI_SCREENS` y `UI_POPUPS` en **Lua 5.5** y ejecuta `lua/ui_renderer.lua` (`on_render_ui`) cada frame emitiendo primitivas `draw.*` (`rect`, `grad_rect`, `rounded_rect`, `rounded_grad`, `shadow`, `rounded_border`, `image`, `flag`, `text_center`, `text_wrapped`).
    - Al recargar mods (`engine.reload_mods()`) o tras descargar un `.zip` de diseños, `ui_renderer_dirty` recarga en caliente `gui/*.txt`, `lua/ui_renderer.lua` y `LuaHost`.
 
-6. **Sin Fallbacks en Kotlin, Split de ABIs y Diseños OTA:**
+6. **Guardado Local Persistente (3 Ranuras Manuales + Auto-guardado Mensual):**
+   - `save_system.rs` serializa el estado completo en JSON (`serde` / `serde_json` bajo `saves/` junto a `mods/`) en 3 ranuras manuales (`save_slot_1..3.json`) y 1 ranura extra automática (`autosave.json`), invocada en `EngineApp::step_realtime_clock()` al cierre de cada mes cuando `autosave_enabled` está activo, accesible desde `gui/screen_saves.txt`.
+
+7. **Sin Fallbacks en Kotlin, Split de ABIs y Diseños OTA:**
    - Kotlin únicamente inicializa `GLSurfaceView(EGLContextClientVersion = 3)` (cargando GLES3/EGL desde Rust vía `dlopen`), crea `mods/`, gestiona `DesignUpdater.kt` con OkHttp + Coroutines y reenvía gestos/AAssetManager por JNI.
    - `.github/workflows/build-apk.yml` es manual (`workflow_dispatch`) para generar APKs Debug (`arm64-v8a` y `armeabi-v7a`).
    - `.github/workflows/release-design-zip.yml` empaqueta únicamente los `.txt`/`.lua` modificados en Releases `design-*`; los cambios de código Rust o assets binarios nuevos (`.webp`, `.glb`) sí requieren compilar un `.apk` nuevo.

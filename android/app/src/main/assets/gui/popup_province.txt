@@ -4,19 +4,20 @@
 popup = {
     id = "province_info"
 
-    panel = { id = "pp_card" x = 0.540 y = 0.150 w = 0.435 h = 0.640 style = "bg_panel" border = "border_gold" }
-    panel = { id = "pp_hdr"  x = 0.540 y = 0.150 w = 0.435 h = 0.095 style = "bg_header" border = "border_bronze" }
+    panel = { id = "pp_card" x = 0.540 y = 0.140 w = 0.435 h = 0.628 style = "bg_panel" border = "border_gold" }
+    panel = { id = "pp_hdr"  x = 0.540 y = 0.140 w = 0.435 h = 0.084 style = "bg_header" border = "border_bronze" }
 
-    flag   = { id = "pp_flag"  x = 0.554 y = 0.164 w = 0.064 h = 0.066 bind = "prov_popup_flag" border = "border_gold" }
-    label  = { id = "pp_name"  x = 0.626 y = 0.174 w = 0.268 h = 0.050 text = "Estado" bind = "prov_popup_name" size = 16 color = "text_gold" align = "left" }
-    button = { id = "pp_close" x = 0.902 y = 0.164 w = 0.058 h = 0.068 text = "X" style = "bg_button_danger" text_color = "text_primary" on_click = "on_close_popup" }
+    flag   = { id = "pp_flag"  x = 0.554 y = 0.151 w = 0.060 h = 0.060 bind = "prov_popup_flag" border = "border_gold" }
+    label  = { id = "pp_name"  x = 0.622 y = 0.156 w = 0.272 h = 0.050 text = "Estado" bind = "prov_popup_name" size = 15.5 color = "text_gold" align = "left" }
+    button = { id = "pp_close" x = 0.904 y = 0.151 w = 0.056 h = 0.060 text = "X" style = "bg_button_danger" text_color = "text_primary" on_click = "on_close_popup" }
 
-    label = { id = "pp_owner" x = 0.560 y = 0.258 w = 0.395 h = 0.048 text = "País • Terreno" bind = "prov_popup_owner" size = 13 color = "text_primary" align = "left" }
-    label = { id = "pp_stats" x = 0.560 y = 0.308 w = 0.395 h = 0.115 text = "Población | PIB | Batallones" bind = "prov_popup_stats" size = 12 color = "text_secondary" align = "left" }
+    label = { id = "pp_owner" x = 0.560 y = 0.230 w = 0.395 h = 0.038 text = "País • Terreno" bind = "prov_popup_owner" size = 12.5 color = "text_primary" align = "left" }
+    label = { id = "pp_stats" x = 0.560 y = 0.270 w = 0.395 h = 0.128 text = "Terreno | Población | PIB | Moral" bind = "prov_popup_stats" size = 10.8 color = "text_secondary" align = "left" }
 
-    button = { id = "pp_btn_origin"  x = 0.560 y = 0.430 w = 0.395 h = 0.068 text = "MOVER BATALLONES DESDE AQUÍ" style = "bg_button_active" text_color = "text_primary" on_click = "on_prov_select_march_origin" }
-    button = { id = "pp_btn_move"    x = 0.560 y = 0.508 w = 0.395 h = 0.068 text = "ENVIAR REFUERZOS / ATACAR AQUÍ" style = "bg_button_primary" text_color = "text_dark" on_click = "on_prov_march" }
-    button = { id = "pp_btn_diplo"   x = 0.560 y = 0.586 w = 0.395 h = 0.068 text = "DIPLOMACIA / ALIANZA CON ESTE PAÍS" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_from_province" }
-    button = { id = "pp_btn_recruit" x = 0.560 y = 0.666 w = 0.192 h = 0.068 text = "RECLUTAR" style = "bg_button" text_color = "text_primary" on_click = "on_open_military" }
-    button = { id = "pp_btn_build"   x = 0.763 y = 0.666 w = 0.192 h = 0.068 text = "CONSTRUIR" style = "bg_button" text_color = "text_primary" on_click = "on_open_economy" }
+    button = { id = "pp_btn_origin"  x = 0.560 y = 0.402 w = 0.395 h = 0.058 text = "MOVER BATALLONES DESDE AQUÍ" style = "bg_button_active" text_color = "text_primary" on_click = "on_prov_select_march_origin" }
+    button = { id = "pp_btn_move"    x = 0.560 y = 0.468 w = 0.395 h = 0.058 text = "ENVIAR REFUERZOS / ATACAR AQUÍ" style = "bg_button_primary" text_color = "text_dark" on_click = "on_prov_march" }
+    button = { id = "pp_btn_claim"   x = 0.560 y = 0.534 w = 0.395 h = 0.058 text = "REUNIR PRUEBAS REALES/FALSAS" bind = "prov_claim_btn_txt" style = "bg_button" text_color = "text_primary" on_click = "on_prov_fabricate_claim" }
+    button = { id = "pp_btn_diplo"   x = 0.560 y = 0.600 w = 0.395 h = 0.058 text = "DIPLOMACIA / ALIANZA CON ESTE PAÍS" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_from_province" }
+    button = { id = "pp_btn_recruit" x = 0.560 y = 0.668 w = 0.192 h = 0.062 text = "RECLUTAR" style = "bg_button" text_color = "text_primary" on_click = "on_open_military" }
+    button = { id = "pp_btn_build"   x = 0.763 y = 0.668 w = 0.192 h = 0.062 text = "CONSTRUIR" style = "bg_button" text_color = "text_primary" on_click = "on_open_economy" }
 }

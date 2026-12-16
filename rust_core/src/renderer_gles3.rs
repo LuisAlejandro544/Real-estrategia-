@@ -21,7 +21,9 @@ use fontdue::{Font, FontSettings};
 use glam::{Mat4, Vec3};
 use glow::HasContext;
 
-use crate::game_state::{BattalionMapMarker, CountryLabel, MarchMapMarker};
+use crate::game_state::{
+    BattalionMapMarker, BattleMapMarker, CapitalMapMarker, CountryLabel, MarchMapMarker,
+};
 use crate::lua_bridge::GraphicsQuality;
 use crate::map_glb::{LoadedWorldGlb, MapMeshData, MapVertex};
 use crate::parser_txt::{block_f32, block_str, parse_txt};
@@ -519,6 +521,8 @@ pub struct Gles3Renderer {
     country_labels: Vec<CountryLabel>,
     battalion_markers: Vec<BattalionMapMarker>,
     march_markers: Vec<MarchMapMarker>,
+    battle_markers: Vec<BattleMapMarker>,
+    capital_markers: Vec<CapitalMapMarker>,
     pub width: i32,
     pub height: i32,
     pub cam_lon_deg: f32,
@@ -624,6 +628,8 @@ impl Gles3Renderer {
             country_labels: Vec::new(),
             battalion_markers: Vec::new(),
             march_markers: Vec::new(),
+            battle_markers: Vec::new(),
+            capital_markers: Vec::new(),
             width: 1280,
             height: 720,
             cam_lon_deg: -62.0,
@@ -720,9 +726,13 @@ impl Gles3Renderer {
         &mut self,
         battalions: Vec<BattalionMapMarker>,
         marches: Vec<MarchMapMarker>,
+        battles: Vec<BattleMapMarker>,
+        capitals: Vec<CapitalMapMarker>,
     ) {
         self.battalion_markers = battalions;
         self.march_markers = marches;
+        self.battle_markers = battles;
+        self.capital_markers = capitals;
     }
 
     pub unsafe fn resize(&mut self, w: i32, h: i32) {
@@ -993,10 +1003,14 @@ impl Gles3Renderer {
         Some((sx, sy))
     }
 
-    /// Dibuja las columnas de batallones en marcha (con línea de ruta) y las guarniciones
-    /// activas sobre el globo 3D usando la bandera del país y su contador de batallones.
+    /// Dibuja iconos de capitales de países, combates activos, columnas en marcha
+    /// y guarniciones con indicador de moral sobre el globo 3D.
     unsafe fn draw_battalion_markers(&mut self, time_s: f32) {
-        if self.battalion_markers.is_empty() && self.march_markers.is_empty() {
+        if self.battalion_markers.is_empty()
+            && self.march_markers.is_empty()
+            && self.battle_markers.is_empty()
+            && self.capital_markers.is_empty()
+        {
             return;
         }
         let vw = self.width as f32;
@@ -1006,9 +1020,85 @@ impl Gles3Renderer {
         let cam_dir = cam_pos.normalize();
         let cam_d = self.cam_dist;
 
-        let mut verts: Vec<f32> = Vec::with_capacity(2048);
+        let mut verts: Vec<f32> = Vec::with_capacity(3072);
         let mut placed_boxes: Vec<[f32; 4]> = Vec::new();
+        let mut cap_boxes: Vec<[f32; 4]> = Vec::new();
         let px_size = (11.0 * ui_scale).round().clamp(10.0, 18.0) as u32;
+
+        let mut capital_prov_ids = std::collections::HashSet::with_capacity(self.capital_markers.len());
+        for c in &self.capital_markers {
+            capital_prov_ids.insert(c.prov_id);
+        }
+
+        // -1) Iconos de capitales nacionales sobre el globo 3D (estrella dorada en sello oscuro)
+        let cap_count = self.capital_markers.len();
+        for idx in 0..cap_count {
+            let c = self.capital_markers[idx].clone();
+            if cam_d > 26.5 && c.relation == 0 && c.prov_count < 4 {
+                continue;
+            }
+            let Some((cx, cy)) = self.project_sphere_dir(&mvp, cam_dir, c.dir, 0.20) else {
+                continue;
+            };
+            let star_r = (if c.relation == 1 { 7.8 } else { 6.4 }) * ui_scale;
+            if cx - star_r < 4.0 || cx + star_r > vw - 4.0 || cy - star_r < vh * 0.145 || cy + star_r > vh * 0.79 {
+                continue;
+            }
+            let crect = [cx - star_r - 2.0, cy - star_r - 2.0, cx + star_r + 2.0, cy + star_r + 2.0];
+            if cap_boxes.iter().any(|b| crect[0] < b[2] && crect[2] > b[0] && crect[1] < b[3] && crect[3] > b[1]) {
+                continue;
+            }
+            cap_boxes.push(crect);
+            let ring_col = match c.relation {
+                1 => [0.98, 0.84, 0.30, 1.0],
+                3 => [0.92, 0.30, 0.28, 0.98],
+                2 => [0.34, 0.68, 0.96, 0.98],
+                _ => [0.85, 0.74, 0.44, 0.92],
+            };
+            let star_col = if c.relation == 1 {
+                [1.0, 0.90, 0.34, 1.0]
+            } else {
+                [0.97, 0.88, 0.56, 0.96]
+            };
+            push_capital_star_icon(&mut verts, cx, cy, star_r, star_col, ring_col);
+        }
+
+        // 0) Combates activos de varios días (máxima prioridad táctica)
+        let battle_count = self.battle_markers.len();
+        for idx in 0..battle_count {
+            let b = self.battle_markers[idx].clone();
+            let Some((cx, cy)) = self.project_sphere_dir(&mvp, cam_dir, b.dir, 0.14) else {
+                continue;
+            };
+            let bw = 62.0 * ui_scale;
+            let bh = 22.0 * ui_scale;
+            let bx = cx - bw * 0.5;
+            let by = cy - bh * 0.5;
+            if bx < 4.0 || bx + bw > vw - 4.0 || by < vh * 0.14 || by + bh > vh * 0.80 {
+                continue;
+            }
+            placed_boxes.push([bx - 3.0, by - 3.0, bx + bw + 3.0, by + bh + 3.0]);
+
+            let pulse = 0.78 + 0.22 * (time_s * 5.2).sin();
+            let ring_col = [0.95 * pulse, 0.28 * pulse, 0.20, 0.98];
+            push_ui_sdf_box(&mut verts, bx - 2.0 * ui_scale, by - 2.0 * ui_scale, bw + 4.0 * ui_scale, bh + 4.0 * ui_scale, 5.0 * ui_scale, 501.8, ring_col, ring_col);
+            push_ui_sdf_box(&mut verts, bx + 1.0, by + 2.0, bw, bh, 4.0 * ui_scale, 3.0, [0.0, 0.0, 0.0, 0.52], [0.0, 0.0, 0.0, 0.52]);
+            push_ui_sdf_box(&mut verts, bx, by, bw, bh, 4.0 * ui_scale, 1.1, [0.22, 0.06, 0.07, 0.97], [0.11, 0.03, 0.04, 0.97]);
+            push_ui_sdf_box(&mut verts, bx, by, bw, bh, 4.0 * ui_scale, 501.4, [0.92, 0.72, 0.26, 0.96], [0.92, 0.72, 0.26, 0.96]);
+
+            let fw = 13.0 * ui_scale;
+            let fh = 9.0 * ui_scale;
+            if let Some(&uv) = self.flags_uv.get(&b.attacker_iso) {
+                push_flag_quad(&mut verts, bx + 3.0 * ui_scale, by + (bh - fh) * 0.5, fw, fh, uv, 1.0);
+            }
+            if let Some(&uv) = self.flags_uv.get(&b.defender_iso) {
+                push_flag_quad(&mut verts, bx + bw - fw - 3.0 * ui_scale, by + (bh - fh) * 0.5, fw, fh, uv, 1.0);
+            }
+            let battle_txt = format!("{}v{}", b.attacker_battalions, b.defender_battalions);
+            unsafe {
+                self.push_text_centered(&mut verts, &battle_txt, bx + fw + 3.0 * ui_scale, by, bw - (fw + 3.0 * ui_scale) * 2.0, bh, px_size, [1.0, 0.94, 0.78, 1.0]);
+            }
+        }
 
         // 1) Columnas en marcha en tiempo real (máxima prioridad visual)
         let march_count = self.march_markers.len();
@@ -1037,7 +1127,7 @@ impl Gles3Renderer {
             }
 
             let bw = 42.0 * ui_scale;
-            let bh = 20.0 * ui_scale;
+            let bh = 21.0 * ui_scale;
             let bx = cx - bw * 0.5;
             let by = cy - bh * 0.5;
             if bx < 4.0 || bx + bw > vw - 4.0 || by < vh * 0.14 || by + bh > vh * 0.80 {
@@ -1049,21 +1139,23 @@ impl Gles3Renderer {
             push_ui_sdf_box(&mut verts, bx, by, bw, bh, 4.0 * ui_scale, 1.1, [0.07, 0.11, 0.16, 0.96], [0.04, 0.07, 0.10, 0.96]);
             push_ui_sdf_box(&mut verts, bx, by, bw, bh, 4.0 * ui_scale, 501.4, accent, accent);
 
-            // Barra de progreso de marcha en la parte inferior del contador
+            // Barra superior de moralidad + barra inferior de progreso de marcha
+            let morale_col = morale_bar_color(m.morale);
+            push_ui_quad(&mut verts, bx + 3.0 * ui_scale, by + 1.6 * ui_scale, (bw - 6.0 * ui_scale) * (m.morale / 100.0).clamp(0.06, 1.0), 1.6 * ui_scale, morale_col, morale_col);
             push_ui_quad(&mut verts, bx + 3.0 * ui_scale, by + bh - 3.2 * ui_scale, (bw - 6.0 * ui_scale) * m.progress.clamp(0.08, 1.0), 2.0 * ui_scale, accent, accent);
 
             let fw = 15.0 * ui_scale;
             let fh = 10.5 * ui_scale;
             if let Some(&uv) = self.flags_uv.get(&m.owner_iso) {
-                push_flag_quad(&mut verts, bx + 3.5 * ui_scale, by + 3.2 * ui_scale, fw, fh, uv, 1.0);
+                push_flag_quad(&mut verts, bx + 3.5 * ui_scale, by + 4.4 * ui_scale, fw, fh, uv, 1.0);
             }
             let num = format!("{}", m.battalions);
             unsafe {
-                self.push_text_centered(&mut verts, &num, bx + 20.0 * ui_scale, by + 1.0, bw - 21.0 * ui_scale, bh - 4.0 * ui_scale, px_size, [0.98, 0.95, 0.85, 1.0]);
+                self.push_text_centered(&mut verts, &num, bx + 20.0 * ui_scale, by + 1.8 * ui_scale, bw - 21.0 * ui_scale, bh - 5.0 * ui_scale, px_size, [0.98, 0.95, 0.85, 1.0]);
             }
         }
 
-        // 2) Guarniciones estacionadas
+        // 2) Guarniciones estacionadas (con barra de moral y estrella de capital si aplica)
         let bat_count = self.battalion_markers.len();
         for idx in 0..bat_count {
             let m = self.battalion_markers[idx].clone();
@@ -1073,10 +1165,11 @@ impl Gles3Renderer {
             let Some((cx, cy)) = self.project_sphere_dir(&mvp, cam_dir, m.dir, 0.22) else {
                 continue;
             };
+            let is_cap = capital_prov_ids.contains(&m.prov_id);
             let bw = 40.0 * ui_scale;
-            let bh = 18.0 * ui_scale;
+            let bh = 20.0 * ui_scale;
             let bx = cx - bw * 0.5;
-            let by = cy - bh * 0.5;
+            let by = cy - bh * 0.5 + if is_cap { 7.5 * ui_scale } else { 0.0 };
             if bx < 4.0 || bx + bw > vw - 4.0 || by < vh * 0.145 || by + bh > vh * 0.79 {
                 continue;
             }
@@ -1108,14 +1201,22 @@ impl Gles3Renderer {
             push_ui_sdf_box(&mut verts, bx, by, bw, bh, 3.8 * ui_scale, 1.1, [0.08, 0.12, 0.17, 0.93], [0.05, 0.08, 0.12, 0.93]);
             push_ui_sdf_box(&mut verts, bx, by, bw, bh, 3.8 * ui_scale, 501.2, border_col, border_col);
 
+            // Barra de moralidad en el pie de la ficha de guarnición
+            let m_col = morale_bar_color(m.morale);
+            push_ui_quad(&mut verts, bx + 3.0 * ui_scale, by + bh - 3.3 * ui_scale, bw - 6.0 * ui_scale, 1.8 * ui_scale, [0.04, 0.06, 0.09, 0.85], [0.04, 0.06, 0.09, 0.85]);
+            push_ui_quad(&mut verts, bx + 3.0 * ui_scale, by + bh - 3.3 * ui_scale, (bw - 6.0 * ui_scale) * (m.morale / 100.0).clamp(0.06, 1.0), 1.8 * ui_scale, m_col, m_col);
+
             let fw = 15.0 * ui_scale;
             let fh = 10.5 * ui_scale;
             if let Some(&uv) = self.flags_uv.get(&m.owner_iso) {
-                push_flag_quad(&mut verts, bx + 3.5 * ui_scale, by + (bh - fh) * 0.5, fw, fh, uv, 1.0);
+                push_flag_quad(&mut verts, bx + 3.5 * ui_scale, by + 3.0 * ui_scale, fw, fh, uv, 1.0);
             }
             let num = format!("{}", m.battalions);
             unsafe {
-                self.push_text_centered(&mut verts, &num, bx + 19.5 * ui_scale, by, bw - 20.5 * ui_scale, bh, px_size, [0.96, 0.93, 0.85, 1.0]);
+                self.push_text_centered(&mut verts, &num, bx + 19.5 * ui_scale, by, bw - 20.5 * ui_scale, bh - 3.0 * ui_scale, px_size, [0.96, 0.93, 0.85, 1.0]);
+            }
+            if is_cap {
+                push_capital_star_icon(&mut verts, bx, by + 1.0, 5.4 * ui_scale, [1.0, 0.88, 0.30, 1.0], [0.95, 0.78, 0.25, 1.0]);
             }
         }
 
@@ -1616,6 +1717,80 @@ fn push_flag_quad(
     ];
     for p in pts {
         out.extend_from_slice(&[p[0], p[1], p[2], p[3], 1.0, 1.0, 1.0, alpha, 0.0, 0.0, 0.0, -3.0]);
+    }
+}
+
+fn morale_bar_color(morale: f32) -> [f32; 4] {
+    if morale >= 65.0 {
+        [0.24, 0.84, 0.48, 0.96]
+    } else if morale >= 35.0 {
+        [0.94, 0.72, 0.22, 0.96]
+    } else {
+        [0.92, 0.24, 0.24, 0.96]
+    }
+}
+
+fn push_capital_star_icon(
+    out: &mut Vec<f32>,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    star_col: [f32; 4],
+    ring_col: [f32; 4],
+) {
+    let d = radius * 2.0;
+    push_ui_sdf_box(
+        out,
+        cx - radius + 0.8,
+        cy - radius + 1.2,
+        d,
+        d,
+        radius,
+        2.2,
+        [0.0, 0.0, 0.0, 0.48],
+        [0.0, 0.0, 0.0, 0.48],
+    );
+    push_ui_sdf_box(
+        out,
+        cx - radius,
+        cy - radius,
+        d,
+        d,
+        radius,
+        1.1,
+        [0.10, 0.14, 0.20, 0.96],
+        [0.06, 0.09, 0.14, 0.96],
+    );
+    push_ui_sdf_box(
+        out,
+        cx - radius,
+        cy - radius,
+        d,
+        d,
+        radius,
+        501.2,
+        ring_col,
+        ring_col,
+    );
+
+    let outer_r = radius * 0.72;
+    let inner_r = radius * 0.30;
+    let mut pts = [[0.0f32; 2]; 10];
+    for k in 0..10 {
+        let ang = -std::f32::consts::FRAC_PI_2 + (k as f32) * (std::f32::consts::PI / 5.0);
+        let r = if k % 2 == 0 { outer_r } else { inner_r };
+        pts[k] = [cx + ang.cos() * r, cy + ang.sin() * r];
+    }
+    for k in 0..10 {
+        let a = pts[k];
+        let b = pts[(k + 1) % 10];
+        for (vx, vy) in [(cx, cy), (a[0], a[1]), (b[0], b[1])] {
+            out.extend_from_slice(&[
+                vx, vy, 0.0, 0.0,
+                star_col[0], star_col[1], star_col[2], star_col[3],
+                0.0, 0.0, 0.0, 0.0,
+            ]);
+        }
     }
 }
 

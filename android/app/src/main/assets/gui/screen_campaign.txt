@@ -11,7 +11,8 @@ screen = {
 
     flag  = { id = "hud_flag"     x = 0.025 y = 0.030 w = 0.056 h = 0.092 bind = "hud_player_flag" border = "border_gold" }
     label = { id = "hud_nation"   x = 0.088 y = 0.024 w = 0.135 h = 0.045 text = "Brasil" bind = "hud_nation_name" size = 17 color = "text_gold" align = "left" }
-    label = { id = "hud_treasury" x = 0.228 y = 0.024 w = 0.220 h = 0.042 text = "Tesoro: 1200" bind = "hud_treasury" size = 13 color = "text_primary" align = "left" }
+    label = { id = "hud_treasury" x = 0.228 y = 0.024 w = 0.195 h = 0.042 text = "Tesoro: 1200" bind = "hud_treasury" size = 13 color = "text_primary" align = "left" }
+    label = { id = "hud_bell"     x = 0.426 y = 0.024 w = 0.110 h = 0.042 text = "Belic: 0" bind = "hud_belligerence" size = 12.5 color = "text_gold" align = "left" }
     label = { id = "hud_gdp_pop"  x = 0.088 y = 0.080 w = 0.255 h = 0.042 text = "PIB | Pob" bind = "hud_gdp_pop" size = 12 color = "text_secondary" align = "left" }
     label = { id = "hud_manpower" x = 0.352 y = 0.080 w = 0.178 h = 0.042 text = "Reclutas | Bat." bind = "hud_manpower" size = 12 color = "text_primary" align = "left" }
     label = { id = "hud_clock"    x = 0.540 y = 0.024 w = 0.240 h = 0.042 text = "1 Ene 2027 • x1" bind = "hud_clock_date" size = 13 color = "text_gold" align = "left" }

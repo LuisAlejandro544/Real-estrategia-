@@ -94,6 +94,7 @@ pub fn astar_shortest_path(
             let traversable = np.owner_iso == nation_iso
                 || n_id == goal_id
                 || state.are_allied(nation_iso, &np.owner_iso)
+                || state.has_territorial_pass(nation_iso, &np.owner_iso)
                 || state.is_at_war_with(nation_iso, &np.owner_iso);
             if !traversable {
                 continue;
@@ -164,7 +165,12 @@ pub fn run_heavy_war_ai(state: &mut WorldState, nation_iso: &str) {
                     .unwrap_or(false)
             });
             if touches_us {
-                let score = (p.base_tax as f32) * 2.0 - (p.battalions as f32) * 3.0;
+                let effective_def = p.battalions
+                    + state
+                        .battle_at_province(p.id)
+                        .map(|b| b.defender_battalions)
+                        .unwrap_or(0);
+                let score = (p.base_tax as f32) * 2.0 - (effective_def as f32) * 3.0;
                 if best_target.map(|(_, s)| score > s).unwrap_or(true) {
                     best_target = Some((p.id, score));
                 }
@@ -195,7 +201,13 @@ pub fn run_heavy_war_ai(state: &mut WorldState, nation_iso: &str) {
     if let Some((target_id, _)) = best_target {
         let target_bats = state
             .province_by_id(target_id)
-            .map(|p| p.battalions)
+            .map(|p| {
+                p.battalions
+                    + state
+                        .battle_at_province(target_id)
+                        .map(|b| b.defender_battalions)
+                        .unwrap_or(0)
+            })
             .unwrap_or(0);
         let attacker = state
             .province_by_id(target_id)

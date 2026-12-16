@@ -1,0 +1,50 @@
+# gui/screen_saves.txt
+# Pantalla dedicada de guardado/carga con 1 ranura de auto-guardado mensual y 3 ranuras manuales.
+
+screen = {
+    id = "saves"
+    show_globe = no
+
+    panel = { id = "sv_bg"  x = 0.03 y = 0.03 w = 0.94 h = 0.94 style = "bg_panel" border = "border_gold" }
+    panel = { id = "sv_hdr" x = 0.03 y = 0.03 w = 0.94 h = 0.11 style = "bg_header" border = "border_bronze" }
+
+    label  = { id = "sv_title" x = 0.055 y = 0.055 w = 0.46 h = 0.055 text = "PARTIDAS GUARDADAS (3 RANURAS + AUTO)" size = 19 color = "text_gold" align = "left" }
+    button = { id = "sv_auto_tog" x = 0.525 y = 0.048 w = 0.255 h = 0.075 text = "AUTO-GUARDADO: ON" bind = "saves_autosave_btn" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_autosave" }
+    button = { id = "sv_back"     x = 0.795 y = 0.048 w = 0.155 h = 0.075 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_from_saves" }
+
+    # Ranura extra 0: Auto-guardado mensual
+    panel  = { id = "sv_card_0" x = 0.05 y = 0.165 w = 0.90 h = 0.155 style = "bg_card" border = "border_gold" }
+    flag   = { id = "sv_flag_0" x = 0.068 y = 0.190 w = 0.072 h = 0.102 bind = "save_flag_0" border = "border_gold" }
+    label  = { id = "sv_tit_0"  x = 0.155 y = 0.184 w = 0.490 h = 0.048 text = "AUTO-GUARDADO MENSUAL" bind = "save_title_0" size = 16 color = "text_gold" align = "left" }
+    label  = { id = "sv_inf_0"  x = 0.155 y = 0.236 w = 0.490 h = 0.066 text = "Se actualiza automáticamente al cierre de cada mes." bind = "save_info_0" size = 12.5 color = "text_primary" align = "left" }
+    button = { id = "sv_load_0" x = 0.670 y = 0.198 w = 0.255 h = 0.088 text = "CARGAR AUTO-GUARDADO" style = "bg_button_primary" text_color = "text_dark" on_click = "on_load_slot_0" }
+
+    # Ranura manual 1
+    panel  = { id = "sv_card_1" x = 0.05 y = 0.340 w = 0.90 h = 0.165 style = "bg_card" border = "border_bronze" }
+    flag   = { id = "sv_flag_1" x = 0.068 y = 0.370 w = 0.072 h = 0.102 bind = "save_flag_1" border = "border_gold" }
+    label  = { id = "sv_tit_1"  x = 0.155 y = 0.360 w = 0.425 h = 0.048 text = "RANURA MANUAL 1" bind = "save_title_1" size = 15.5 color = "text_gold" align = "left" }
+    label  = { id = "sv_inf_1"  x = 0.155 y = 0.412 w = 0.425 h = 0.072 text = "Vacía" bind = "save_info_1" size = 12 color = "text_secondary" align = "left" }
+    button = { id = "sv_save_1" x = 0.592 y = 0.378 w = 0.112 h = 0.088 text = "GUARDAR" style = "bg_button_active" text_color = "text_primary" on_click = "on_save_slot_1" }
+    button = { id = "sv_load_1" x = 0.712 y = 0.378 w = 0.112 h = 0.088 text = "CARGAR" style = "bg_button_primary" text_color = "text_dark" on_click = "on_load_slot_1" }
+    button = { id = "sv_del_1"  x = 0.832 y = 0.378 w = 0.095 h = 0.088 text = "BORRAR" style = "bg_button_danger" text_color = "text_primary" on_click = "on_delete_slot_1" }
+
+    # Ranura manual 2
+    panel  = { id = "sv_card_2" x = 0.05 y = 0.520 w = 0.90 h = 0.165 style = "bg_card" border = "border_bronze" }
+    flag   = { id = "sv_flag_2" x = 0.068 y = 0.550 w = 0.072 h = 0.102 bind = "save_flag_2" border = "border_gold" }
+    label  = { id = "sv_tit_2"  x = 0.155 y = 0.540 w = 0.425 h = 0.048 text = "RANURA MANUAL 2" bind = "save_title_2" size = 15.5 color = "text_gold" align = "left" }
+    label  = { id = "sv_inf_2"  x = 0.155 y = 0.592 w = 0.425 h = 0.072 text = "Vacía" bind = "save_info_2" size = 12 color = "text_secondary" align = "left" }
+    button = { id = "sv_save_2" x = 0.592 y = 0.558 w = 0.112 h = 0.088 text = "GUARDAR" style = "bg_button_active" text_color = "text_primary" on_click = "on_save_slot_2" }
+    button = { id = "sv_load_2" x = 0.712 y = 0.558 w = 0.112 h = 0.088 text = "CARGAR" style = "bg_button_primary" text_color = "text_dark" on_click = "on_load_slot_2" }
+    button = { id = "sv_del_2"  x = 0.832 y = 0.558 w = 0.095 h = 0.088 text = "BORRAR" style = "bg_button_danger" text_color = "text_primary" on_click = "on_delete_slot_2" }
+
+    # Ranura manual 3
+    panel  = { id = "sv_card_3" x = 0.05 y = 0.700 w = 0.90 h = 0.165 style = "bg_card" border = "border_bronze" }
+    flag   = { id = "sv_flag_3" x = 0.068 y = 0.730 w = 0.072 h = 0.102 bind = "save_flag_3" border = "border_gold" }
+    label  = { id = "sv_tit_3"  x = 0.155 y = 0.720 w = 0.425 h = 0.048 text = "RANURA MANUAL 3" bind = "save_title_3" size = 15.5 color = "text_gold" align = "left" }
+    label  = { id = "sv_inf_3"  x = 0.155 y = 0.772 w = 0.425 h = 0.072 text = "Vacía" bind = "save_info_3" size = 12 color = "text_secondary" align = "left" }
+    button = { id = "sv_save_3" x = 0.592 y = 0.738 w = 0.112 h = 0.088 text = "GUARDAR" style = "bg_button_active" text_color = "text_primary" on_click = "on_save_slot_3" }
+    button = { id = "sv_load_3" x = 0.712 y = 0.738 w = 0.112 h = 0.088 text = "CARGAR" style = "bg_button_primary" text_color = "text_dark" on_click = "on_load_slot_3" }
+    button = { id = "sv_del_3"  x = 0.832 y = 0.738 w = 0.095 h = 0.088 text = "BORRAR" style = "bg_button_danger" text_color = "text_primary" on_click = "on_delete_slot_3" }
+
+    label = { id = "sv_feedback" x = 0.055 y = 0.885 w = 0.890 h = 0.058 text = "Elige una ranura para guardar o cargar tu campaña." bind = "saves_feedback" size = 13 color = "text_primary" align = "left" }
+}

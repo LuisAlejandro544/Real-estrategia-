@@ -13,7 +13,10 @@ manifest = {
     screen = "gui/screen_research.txt"
     screen = "gui/screen_mods.txt"
     screen = "gui/screen_settings.txt"
+    screen = "gui/screen_saves.txt"
     popup = "gui/popup_province.txt"
     popup = "gui/popup_event.txt"
     popup = "gui/popup_pause.txt"
+    popup = "gui/popup_border_warning.txt"
+    popup = "gui/popup_capitulation.txt"
 }

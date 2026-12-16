@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 pub struct AssetRegistry {
     base_assets: HashMap<String, Vec<u8>>,
     mods_dir: Option<PathBuf>,
+    saves_dir: Option<PathBuf>,
     pub active_mod_files: usize,
     pub active_mod_paths: Vec<String>,
 }
@@ -24,6 +25,7 @@ impl AssetRegistry {
         Self {
             base_assets: HashMap::new(),
             mods_dir: None,
+            saves_dir: None,
             active_mod_files: 0,
             active_mod_paths: Vec::new(),
         }
@@ -36,13 +38,33 @@ impl AssetRegistry {
     }
 
     /// Configura el directorio externo de mods (en Android: filesDir/mods) y escanea overrides.
+    /// También prepara el directorio paralelo `saves/` para partidas guardadas locales.
     pub fn set_mods_dir<P: AsRef<Path>>(&mut self, path: P) {
         let dir = path.as_ref().to_path_buf();
         if !dir.exists() {
             let _ = fs::create_dir_all(&dir);
         }
+        if self.saves_dir.is_none() {
+            let saves = dir
+                .parent()
+                .map(|p| p.join("saves"))
+                .unwrap_or_else(|| dir.join("saves"));
+            let _ = fs::create_dir_all(&saves);
+            self.saves_dir = Some(saves);
+        }
         self.mods_dir = Some(dir);
         self.scan_mods();
+    }
+
+    /// Configura explícitamente el directorio de partidas guardadas (útil en pruebas unitarias).
+    pub fn set_saves_dir<P: AsRef<Path>>(&mut self, path: P) {
+        let dir = path.as_ref().to_path_buf();
+        let _ = fs::create_dir_all(&dir);
+        self.saves_dir = Some(dir);
+    }
+
+    pub fn saves_dir(&self) -> Option<&PathBuf> {
+        self.saves_dir.as_ref()
     }
 
     pub fn mods_dir_display(&self) -> String {

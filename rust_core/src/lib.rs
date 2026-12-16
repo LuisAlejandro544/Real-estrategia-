@@ -15,6 +15,7 @@ pub mod map_glb;
 pub mod mod_loader;
 pub mod parser_txt;
 pub mod renderer_gles3;
+pub mod save_system;
 pub mod ui_layout;
 pub mod ui_lua;
 
@@ -23,7 +24,7 @@ use std::time::Instant;
 
 use glow::Context as GlowContext;
 
-use crate::game_state::{CountryLabel, WorldState};
+use crate::game_state::{CountryLabel, MarchDispatchOutcome, WorldState};
 use crate::lua_bridge::{CameraTarget, GraphicsQuality, LuaHost, RenderSettings, SharedEngineState};
 use crate::map_glb::{load_world_glb, LoadedWorldGlb};
 use crate::mod_loader::AssetRegistry;
@@ -324,19 +325,39 @@ impl EngineApp {
         let mut advanced_days = false;
         let mut triggered_month = false;
 
+        let mut autosave_err: Option<String> = None;
+        let mut capitulation_pending = false;
+
         while self.day_accum_secs >= secs_per_day {
             self.day_accum_secs -= secs_per_day;
             if let Ok(mut g) = shared.lock() {
                 advanced_days = true;
                 if g.world.step_day() {
                     triggered_month = true;
+                    if g.world.autosave_enabled {
+                        if let Err(e) = save_system::save_to_slot(&g.assets, &g.world, save_system::AUTOSAVE_SLOT) {
+                            autosave_err = Some(e);
+                        }
+                    }
+                }
+                if g.world.pending_capitulation.is_some()
+                    && g.ui.active_popup.as_deref() != Some("capitulation_modal")
+                {
+                    capitulation_pending = true;
                 }
             }
         }
 
+        if let Some(err) = autosave_err {
+            log::warn!("Auto-guardado mensual omitido: {err}");
+        }
+
         if triggered_month {
             lua.call_month_tick();
-        } else if advanced_days {
+        }
+        if capitulation_pending {
+            lua.call_capitulation_pending();
+        } else if !triggered_month && advanced_days {
             lua.sync_hud();
         }
     }
@@ -473,17 +494,25 @@ impl EngineApp {
         if let Some((px, py)) = self.pending_tap.take() {
             if let Some(prov_id) = unsafe { self.renderer.pick_province_at(px, py) } {
                 let mut dispatched_march = false;
+                let mut open_border_popup = false;
                 if let Some(shared) = &self.shared {
                     if let Ok(mut g) = shared.lock() {
                         if let Some(origin_id) = g.world.march_origin_prov_id {
                             if origin_id != prov_id && g.ui.active_screen == "campaign" {
-                                let player = g.world.player_iso.clone();
-                                if let Err(err_msg) = g.world.dispatch_march(&player, origin_id, prov_id, None) {
-                                    g.world.last_military_notice = err_msg;
+                                match g.world.request_player_march(origin_id, prov_id, None) {
+                                    MarchDispatchOutcome::Dispatched(_) => {
+                                        dispatched_march = true;
+                                    }
+                                    MarchDispatchOutcome::NeedsBorderPermission(_) => {
+                                        open_border_popup = true;
+                                    }
+                                    MarchDispatchOutcome::Error(err_msg) => {
+                                        g.world.last_military_notice = err_msg;
+                                        dispatched_march = true;
+                                    }
                                 }
                                 g.world.march_origin_prov_id = None;
                                 g.world.selected_prov_id = Some(prov_id);
-                                dispatched_march = true;
                             } else {
                                 g.world.march_origin_prov_id = None;
                                 g.world.selected_prov_id = Some(prov_id);
@@ -494,7 +523,9 @@ impl EngineApp {
                     }
                 }
                 if let Some(lua) = &self.lua {
-                    if dispatched_march {
+                    if open_border_popup {
+                        lua.call_border_permission_needed();
+                    } else if dispatched_march {
                         lua.sync_hud();
                     } else {
                         lua.call_province_selected(prov_id);
@@ -549,7 +580,10 @@ impl EngineApp {
                 0.0
             };
             let markers = if g.ui.current_shows_globe() {
-                Some(g.world.collect_map_markers(day_frac))
+                let (gar, mar) = g.world.collect_map_markers(day_frac);
+                let bat = g.world.collect_battle_markers();
+                let caps = g.world.collect_capital_markers();
+                Some((gar, mar, bat, caps))
             } else {
                 None
             };
@@ -582,8 +616,8 @@ impl EngineApp {
             unsafe { self.renderer.upload_palette(&rgba) };
             self.renderer.set_country_labels(labels);
         }
-        if let Some((garrisons, marches)) = markers {
-            self.renderer.set_map_battalions(garrisons, marches);
+        if let Some((garrisons, marches, battles, capitals)) = markers {
+            self.renderer.set_map_battalions(garrisons, marches, battles, capitals);
         }
 
         let show_globe = ui_snapshot.current_shows_globe();
@@ -721,9 +755,12 @@ mod android_jni {
         "gui/screen_research.txt",
         "gui/screen_mods.txt",
         "gui/screen_settings.txt",
+        "gui/screen_saves.txt",
         "gui/popup_province.txt",
         "gui/popup_event.txt",
         "gui/popup_pause.txt",
+        "gui/popup_border_warning.txt",
+        "gui/popup_capitulation.txt",
         "lua/ui_controller.lua",
         "lua/ui_renderer.lua",
         "lua/ai_minor.lua",

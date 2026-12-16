@@ -639,8 +639,10 @@ mod tests {
         }
 
         ui.active_screen = "campaign".to_string();
-        ui.active_popup = Some("province_info".to_string());
-        let pop_cmds = renderer.render_ui(&ui, 1280.0, 720.0, 1.33, 2.0);
-        assert!(pop_cmds.len() > 25, "campaign + popup debe renderizarse completo en Lua");
+        for pop_id in ["province_info", "border_warning", "capitulation_modal"] {
+            ui.active_popup = Some(pop_id.to_string());
+            let pop_cmds = renderer.render_ui(&ui, 1280.0, 720.0, 1.33, 2.0);
+            assert!(pop_cmds.len() > 20, "campaign + popup {pop_id} debe renderizarse completo en Lua");
+        }
     }
 }

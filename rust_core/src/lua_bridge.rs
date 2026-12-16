@@ -11,9 +11,10 @@ use std::sync::{Arc, Mutex};
 
 use mlua::{Function, Lua, Table};
 
-use crate::game_state::WorldState;
+use crate::game_state::{terrain_modifiers, MarchDispatchOutcome, WorldState};
 use crate::heavy_ai;
 use crate::mod_loader::AssetRegistry;
+use crate::save_system;
 use crate::ui_layout::UiLayoutState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +201,22 @@ impl LuaHost {
         }
     }
 
+    pub fn call_border_permission_needed(&self) {
+        if let Ok(func) = self.lua.globals().get::<Function>("on_border_permission_needed") {
+            if let Err(err) = func.call::<()>(()) {
+                log::error!("Error Lua en on_border_permission_needed: {err}");
+            }
+        }
+    }
+
+    pub fn call_capitulation_pending(&self) {
+        if let Ok(func) = self.lua.globals().get::<Function>("on_capitulation_pending") {
+            if let Err(err) = func.call::<()>(()) {
+                log::error!("Error Lua en on_capitulation_pending: {err}");
+            }
+        }
+    }
+
     pub fn sync_hud(&self) {
         if let Ok(func) = self.lua.globals().get::<Function>("on_hud_sync") {
             let _ = func.call::<()>(());
@@ -318,6 +335,14 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                 tbl.set("march_origin_prov_id", origin_id)?;
                 tbl.set("march_origin_name", origin_name)?;
                 tbl.set("military_notice", g.world.last_military_notice.clone())?;
+                tbl.set("belligerence", n.belligerence)?;
+                tbl.set("avg_morale", g.world.nation_avg_morale(&iso))?;
+                tbl.set("autosave_enabled", g.world.autosave_enabled)?;
+                tbl.set("active_battles_count", g.world.active_battles.len())?;
+                tbl.set(
+                    "active_claims_count",
+                    g.world.claims.get(&iso).map(|v| v.len()).unwrap_or(0),
+                )?;
                 Ok(mlua::Value::Table(tbl))
             })?,
         )?;
@@ -369,19 +394,51 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                     .get(&p.owner_iso)
                     .map(|n| n.short_name.clone())
                     .unwrap_or_else(|| p.owner_iso.clone());
+                let tmod = terrain_modifiers(&p.terrain);
+                let is_capital = g
+                    .world
+                    .nations
+                    .get(&p.owner_iso)
+                    .and_then(|n| n.capital_prov_id)
+                    == Some(p.id);
                 let tbl = lua.create_table()?;
                 tbl.set("id", p.id)?;
                 tbl.set("name", p.name.clone())?;
                 tbl.set("owner_iso", p.owner_iso.clone())?;
                 tbl.set("owner_name", owner_name)?;
                 tbl.set("terrain", p.terrain.clone())?;
+                tbl.set("terrain_label", tmod.label)?;
+                tbl.set("terrain_attack_pct", tmod.attack_mod_pct)?;
+                tbl.set("terrain_defense_pct", tmod.defense_mod_pct)?;
+                tbl.set("is_capital", is_capital)?;
                 tbl.set("population", p.population)?;
                 tbl.set("gdp_md", p.gdp_md)?;
                 tbl.set("base_tax", p.base_tax)?;
                 tbl.set("manpower", p.manpower)?;
                 tbl.set("battalions", p.battalions)?;
                 tbl.set("divisions", p.battalions)?;
+                tbl.set("morale", p.morale.round() as i32)?;
                 tbl.set("buildings", p.buildings)?;
+                let player_iso = g.world.player_iso.clone();
+                tbl.set("has_claim", g.world.has_claim(&player_iso, p.id))?;
+                if let Some(fab) = g.world.active_fabrication_for(&player_iso, p.id) {
+                    tbl.set("claim_fab_days_remaining", fab.days_remaining)?;
+                    tbl.set("claim_fab_total_days", fab.total_days)?;
+                } else {
+                    tbl.set("claim_fab_days_remaining", 0)?;
+                    tbl.set("claim_fab_total_days", 0)?;
+                }
+                if let Some(bt) = g.world.battle_at_province(p.id) {
+                    let btbl = lua.create_table()?;
+                    btbl.set("attacker_iso", bt.attacker_iso.clone())?;
+                    btbl.set("defender_iso", bt.defender_iso.clone())?;
+                    btbl.set("attacker_battalions", bt.attacker_battalions)?;
+                    btbl.set("defender_battalions", bt.defender_battalions)?;
+                    btbl.set("attacker_morale", bt.attacker_morale.round() as i32)?;
+                    btbl.set("defender_morale", bt.defender_morale.round() as i32)?;
+                    btbl.set("days_elapsed", bt.days_elapsed)?;
+                    tbl.set("battle", btbl)?;
+                }
                 Ok(mlua::Value::Table(tbl))
             })?,
         )?;
@@ -393,11 +450,11 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
             "get_relation",
             lua.create_function(move |lua, target_iso: String| {
                 let g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
-                let player = &g.world.player_iso;
+                let player = g.world.player_iso.clone();
                 let rel = g
                     .world
                     .nations
-                    .get(player)
+                    .get(&player)
                     .and_then(|n| n.relations.get(&target_iso))
                     .cloned()
                     .unwrap_or_default();
@@ -406,6 +463,8 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                 tbl.set("at_war", rel.at_war)?;
                 tbl.set("allied", rel.allied)?;
                 tbl.set("trade", rel.trade)?;
+                tbl.set("military_access", rel.military_access)?;
+                tbl.set("has_claim_on_target", g.world.has_claim_on_nation(&player, &target_iso))?;
                 Ok(tbl)
             })?,
         )?;
@@ -732,12 +791,308 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
         engine.set(
             "march_to_selected",
             lua.create_function(move |_, ()| {
-                let ok = if let Ok(mut g) = st.lock() {
-                    g.world.player_march_to_selected()
+                let status = if let Ok(mut g) = st.lock() {
+                    match g.world.player_march_to_selected() {
+                        MarchDispatchOutcome::Dispatched(_) => "dispatched",
+                        MarchDispatchOutcome::NeedsBorderPermission(_) => "needs_border",
+                        MarchDispatchOutcome::Error(err) => {
+                            g.world.last_military_notice = err;
+                            "error"
+                        }
+                    }
                 } else {
-                    false
+                    "error"
                 };
-                Ok(ok)
+                Ok(status.to_string())
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "start_claim_fabrication",
+            lua.create_function(move |_, prov_id: u32| {
+                let Ok(mut g) = st.lock() else {
+                    return Ok((false, "Motor ocupado.".to_string()));
+                };
+                let player = g.world.player_iso.clone();
+                match g.world.start_claim_fabrication(&player, prov_id) {
+                    Ok(days) => Ok((true, format!("Reuniendo pruebas ({days} días)."))),
+                    Err(e) => {
+                        g.world.last_military_notice = e.clone();
+                        Ok((false, e))
+                    }
+                }
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "set_territorial_pass",
+            lua.create_function(move |_, (iso, active): (String, bool)| {
+                if let Ok(mut g) = st.lock() {
+                    let p = g.world.player_iso.clone();
+                    g.world.set_territorial_pass(&p, &iso, active);
+                }
+                Ok(())
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "get_pending_border_prompt",
+            lua.create_function(move |lua, ()| {
+                let g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
+                let Some(prompt) = &g.world.pending_border_prompt else {
+                    return Ok(mlua::Value::Nil);
+                };
+                let target_prov_name = g
+                    .world
+                    .province_by_id(prompt.target_prov_id)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_else(|| "Territorio".to_string());
+                let target_name = g
+                    .world
+                    .nations
+                    .get(&prompt.target_iso)
+                    .map(|n| n.short_name.clone())
+                    .unwrap_or_else(|| prompt.target_iso.clone());
+                let war_cost = if g.world.has_claim_on_nation(&g.world.player_iso, &prompt.target_iso) {
+                    5
+                } else {
+                    10
+                };
+                let tbl = lua.create_table()?;
+                tbl.set("origin_prov_id", prompt.origin_prov_id)?;
+                tbl.set("target_prov_id", prompt.target_prov_id)?;
+                tbl.set("target_prov_name", target_prov_name)?;
+                tbl.set("target_iso", prompt.target_iso.clone())?;
+                tbl.set("target_name", target_name)?;
+                tbl.set("war_belligerence_cost", war_cost)?;
+                Ok(mlua::Value::Table(tbl))
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "resolve_border_prompt",
+            lua.create_function(move |_, action: String| {
+                let Ok(mut g) = st.lock() else {
+                    return Ok("Motor ocupado.".to_string());
+                };
+                let Some(prompt) = g.world.pending_border_prompt.take() else {
+                    return Ok("Sin aviso fronterizo activo.".to_string());
+                };
+                let player = g.world.player_iso.clone();
+                let target_name = g
+                    .world
+                    .nations
+                    .get(&prompt.target_iso)
+                    .map(|n| n.short_name.clone())
+                    .unwrap_or_else(|| prompt.target_iso.clone());
+
+                match action.as_str() {
+                    "war" => {
+                        let cost = if g.world.has_claim_on_nation(&player, &prompt.target_iso) {
+                            5
+                        } else {
+                            10
+                        };
+                        g.world.set_war_state(&player, &prompt.target_iso, true);
+                        let msg = match g.world.dispatch_march(
+                            &player,
+                            prompt.origin_prov_id,
+                            prompt.target_prov_id,
+                            None,
+                        ) {
+                            Ok(sent) => format!(
+                                "Guerra declarada a {} (+{} belic.). {} bat. avanzan.",
+                                target_name, cost, sent
+                            ),
+                            Err(e) => format!("Guerra declarada a {} (+{} belic.): {}", target_name, cost, e),
+                        };
+                        g.world.last_military_notice = msg.clone();
+                        Ok(msg)
+                    }
+                    "pass" => {
+                        let score = g
+                            .world
+                            .nations
+                            .get(&player)
+                            .and_then(|n| n.relations.get(&prompt.target_iso))
+                            .map(|r| r.score)
+                            .unwrap_or(10);
+                        let is_diplomat = g
+                            .world
+                            .nations
+                            .get(&player)
+                            .map(|n| n.trait_id == "diplomat")
+                            .unwrap_or(false);
+                        let bell = g
+                            .world
+                            .nations
+                            .get(&player)
+                            .map(|n| n.belligerence)
+                            .unwrap_or(0);
+                        let req = if is_diplomat { -15 } else { -5 } + (bell / 15);
+                        if score >= req {
+                            g.world.set_territorial_pass(&player, &prompt.target_iso, true);
+                            let _ = g.world.dispatch_march(
+                                &player,
+                                prompt.origin_prov_id,
+                                prompt.target_prov_id,
+                                None,
+                            );
+                            let msg = format!(
+                                "{} aceptó el Pacto de Pase Territorial.",
+                                target_name
+                            );
+                            g.world.last_military_notice = msg.clone();
+                            Ok(msg)
+                        } else {
+                            let msg = format!(
+                                "{} rechazó el pase territorial (relación req: {:+}).",
+                                target_name, req
+                            );
+                            g.world.last_military_notice = msg.clone();
+                            Ok(msg)
+                        }
+                    }
+                    _ => {
+                        let msg = "Cruce fronterizo cancelado.".to_string();
+                        g.world.last_military_notice = msg.clone();
+                        Ok(msg)
+                    }
+                }
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "get_pending_capitulation",
+            lua.create_function(move |lua, ()| {
+                let g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
+                let Some(cap) = &g.world.pending_capitulation else {
+                    return Ok(mlua::Value::Nil);
+                };
+                let claimed_cnt = cap.claimed_prov_ids.len() as i32;
+                let unclaimed_cnt = (cap.total_remaining_provs as i32 - claimed_cnt).max(0);
+                let tbl = lua.create_table()?;
+                tbl.set("loser_iso", cap.loser_iso.clone())?;
+                tbl.set("loser_name", cap.loser_name.clone())?;
+                tbl.set("claimed_count", claimed_cnt)?;
+                tbl.set("total_remaining_provs", cap.total_remaining_provs)?;
+                tbl.set("reparations_gold", cap.reparations_gold)?;
+                tbl.set("bell_claims", claimed_cnt * 20)?;
+                tbl.set("bell_all", claimed_cnt * 20 + unclaimed_cnt * 80)?;
+                Ok(mlua::Value::Table(tbl))
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "resolve_capitulation",
+            lua.create_function(move |_, mode: String| {
+                let mut g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
+                Ok(g.world.resolve_capitulation(&mode))
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "list_save_slots",
+            lua.create_function(move |lua, ()| {
+                let g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
+                let slots = save_system::list_save_slots(&g.assets);
+                let out = lua.create_table()?;
+                for (idx, m) in slots.into_iter().enumerate() {
+                    let row = lua.create_table()?;
+                    row.set("slot", m.slot)?;
+                    row.set("is_autosave", m.is_autosave)?;
+                    row.set("exists", m.exists)?;
+                    row.set("nation_iso", m.nation_iso)?;
+                    row.set("nation_name", m.nation_name)?;
+                    row.set("date_label", m.date_label)?;
+                    row.set("sim_day", m.sim_day)?;
+                    row.set("treasury", m.treasury)?;
+                    row.set("battalions", m.battalions)?;
+                    row.set("belligerence", m.belligerence)?;
+                    row.set("saved_at_label", m.saved_at_label)?;
+                    out.set(idx + 1, row)?;
+                }
+                Ok(out)
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "save_game_slot",
+            lua.create_function(move |_, slot: u8| {
+                let g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
+                match save_system::save_to_slot(&g.assets, &g.world, slot) {
+                    Ok(meta) => Ok((true, format!("Guardado en ranura {}: {}", slot, meta.date_label))),
+                    Err(e) => Ok((false, e)),
+                }
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "load_game_slot",
+            lua.create_function(move |_, slot: u8| {
+                let mut g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
+                let assets = g.assets.clone();
+                match save_system::load_from_slot(&assets, &mut g.world, slot) {
+                    Ok(meta) => Ok((true, format!("Cargado: {} ({})", meta.nation_name, meta.date_label))),
+                    Err(e) => Ok((false, e)),
+                }
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "delete_save_slot",
+            lua.create_function(move |_, slot: u8| {
+                let g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
+                match save_system::delete_save_slot(&g.assets, slot) {
+                    Ok(()) => Ok((true, format!("Ranura {} borrada.", slot))),
+                    Err(e) => Ok((false, e)),
+                }
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "toggle_autosave",
+            lua.create_function(move |_, ()| {
+                let enabled = if let Ok(mut g) = st.lock() {
+                    g.world.autosave_enabled = !g.world.autosave_enabled;
+                    g.world.autosave_enabled
+                } else {
+                    true
+                };
+                Ok(enabled)
             })?,
         )?;
     }
@@ -1177,6 +1532,42 @@ mod tests {
         assert_eq!(shared.lock().unwrap().world.nation_battalions("COL"), bats_before);
         host.call_button_click("on_confirm_recruit");
         assert_eq!(shared.lock().unwrap().world.nation_battalions("COL"), bats_before + 3);
+
+        // Probar pantalla de Guardado / Auto-guardado (3 ranuras manuales + 1 auto)
+        let tmp_saves = std::env::temp_dir().join("territorio_austral_lua_saves");
+        let _ = std::fs::remove_dir_all(&tmp_saves);
+        shared.lock().unwrap().assets.set_saves_dir(&tmp_saves);
+        host.call_button_click("on_open_saves");
+        assert_eq!(shared.lock().unwrap().ui.active_screen, "saves");
+        host.call_button_click("on_save_slot_1");
+        let slots = save_system::list_save_slots(&shared.lock().unwrap().assets);
+        assert!(slots[1].exists);
+        let _ = std::fs::remove_dir_all(&tmp_saves);
+
+        // Probar cruce fronterizo en Lua: aviso sin guerra automática -> pase territorial / declaración
+        host.call_button_click("on_back_campaign");
+        let per_border = shared
+            .lock()
+            .unwrap()
+            .world
+            .provinces
+            .iter()
+            .find(|p| p.owner_iso == "PER")
+            .unwrap()
+            .id;
+        shared.lock().unwrap().world.selected_prov_id = Some(per_border);
+        host.call_province_selected(per_border);
+        host.call_button_click("on_prov_fabricate_claim");
+        assert!(!shared.lock().unwrap().world.claim_fabrications.is_empty());
+
+        host.call_button_click("on_prov_march");
+        assert_eq!(
+            shared.lock().unwrap().ui.active_popup.as_deref(),
+            Some("border_warning")
+        );
+        assert!(!shared.lock().unwrap().world.is_at_war_with("COL", "PER"));
+        host.call_button_click("on_border_request_pass");
+        assert!(shared.lock().unwrap().world.has_territorial_pass("COL", "PER"));
     }
 
     trait TestGfxHelper {

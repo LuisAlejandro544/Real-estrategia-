@@ -10,18 +10,19 @@
 │   ├── generate_world_map.py        # Script de Blender: mallas, relieve continuo, fronteras jerárquicas y COLOR_0 POINT
 │   └── build_flags_atlas.py         # Descarga y empaqueta 235 banderas en icons/flags_atlas.webp (lossless) + data/flags_uv.txt
 ├── rust_core/
-│   ├── Cargo.toml                   # Rust Edition 2024: mlua (lua55+vendored), gltf, glow, glam, fontdue, image-webp, android_logger
+│   ├── Cargo.toml                   # Rust Edition 2024: mlua (lua55+vendored), serde, serde_json, gltf, glow, glam, fontdue, image-webp, android_logger
 │   └── src/
-│       ├── lib.rs                   # Carga asíncrona (GLB + WebP), loop tiempo real, tap-to-march, calidad gráfica y JNI Android
-│       ├── mod_loader.rs            # Capa virtual de assets + overrides desde mods/ y listado de archivos activos
+│       ├── lib.rs                   # Carga asíncrona (GLB + WebP), loop tiempo real, autoguardado mensual, tap-to-march y JNI Android
+│       ├── mod_loader.rs            # Capa virtual de assets + overrides desde mods/, directorio saves/ y listado de archivos activos
 │       ├── parser_txt.rs            # Parser léxico/sintáctico recursivo para archivos .txt
 │       ├── map_glb.rs               # Lector del archivo binario world_map.glb
-│       ├── game_state.rs            # Estado global: 4,198 estados, batallones, marchas tiempo real, hubs realistas IA y CountryLabel
-│       ├── heavy_ai.rs              # IA pesada en Rust: pathfinding A*, reclutamiento en hubs y despacho de marchas reales
+│       ├── game_state.rs            # Estado global: 4,198 estados, terrenos (% atq/def), moral y captura de batallones, combates multi-día, belicosidad y capitulación
+│       ├── heavy_ai.rs              # IA pesada en Rust: pathfinding A* (incl. pase territorial), reclutamiento en hubs y soporte a combates
+│       ├── save_system.rs           # Guardado/carga JSON persistente (incl. moralidad): 3 ranuras manuales + 1 ranura extra de auto-guardado mensual
 │       ├── ui_layout.rs             # Cargador de theme.txt, widgets (panel/image/flag/label/button/bar) y hit-test
 │       ├── ui_lua.rs                # Puente Lua 5.5 para diseño UI (`lua/ui_renderer.lua`) y primitivas `draw.*` (incl. image/flag)
-│       ├── lua_bridge.rs            # Integración Lua 5.5 (mlua), GraphicsQuality (Patata..Max), filtro HDR y API `engine.*`
-│       └── renderer_gles3.rs        # Shaders GLES 3.0 (globo con u_quality, post-FBO Bloom+ACES, picking, atlas WebP/TTF, marcadores)
+│       ├── lua_bridge.rs            # Integración Lua 5.5 (mlua), GraphicsQuality, terreno/moral, belicosidad, guardados y API `engine.*`
+│       └── renderer_gles3.rs        # Shaders GLES 3.0 (globo con u_quality, post-FBO Bloom+ACES, picking, capitales, barras de moral, marcadores y combates)
 ├── android/
 │   ├── build.gradle.kts             # Plugins Android/Kotlin
 │   ├── settings.gradle.kts          # Configuración de módulos Gradle
@@ -43,7 +44,7 @@
 │               ├── fonts/ui_bold.ttf        # Fuente UTF-8 para el renderizador OpenGL ES 3.0
 │               ├── data/                    # provinces.txt, adjacency.txt, world_countries.txt, flags_uv.txt
 │               ├── common/                  # nations.txt, units.txt, buildings.txt, name_pools.txt
-│               ├── gui/                     # theme.txt, manifest.txt, screen_loading.txt, screen_*.txt, popup_*.txt
+│               ├── gui/                     # theme.txt, manifest.txt, screen_saves.txt, popup_border_warning.txt, popup_capitulation.txt, screen_*.txt, popup_*.txt
 │               └── lua/                     # ui_renderer.lua, ui_controller.lua, ai_minor.lua, events.lua, world_gen.lua, parliament.lua, research.lua
 └── src/App.tsx                      # Vista web mínima ("Hello World") requerida por el entorno
 ```

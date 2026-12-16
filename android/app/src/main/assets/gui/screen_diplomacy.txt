@@ -32,10 +32,11 @@ screen = {
     label = { id = "dip_sel_rel"  x = 0.608 y = 0.252 w = 0.320 h = 0.085 text = "Relación: +15" bind = "diplo_target_status" size = 12.5 color = "text_primary" align = "left" }
     label = { id = "dip_feedback" x = 0.530 y = 0.352 w = 0.390 h = 0.082 text = "Propuesta." bind = "diplo_feedback" size = 12 color = "text_secondary" align = "left" }
 
-    button = { id = "dip_act_gift"  x = 0.53 y = 0.45 w = 0.19 h = 0.08 text = "ENVIAR MISIÓN (150)" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_gift" }
-    button = { id = "dip_act_trade" x = 0.73 y = 0.45 w = 0.19 h = 0.08 text = "PACTO COMERCIAL" style = "bg_button_active" text_color = "text_primary" on_click = "on_diplo_trade" }
-    button = { id = "dip_act_ally"  x = 0.53 y = 0.55 w = 0.39 h = 0.09 text = "CREAR ALIANZA DEFENSIVA" style = "bg_button_primary" text_color = "text_dark" on_click = "on_diplo_alliance" }
-    button = { id = "dip_act_call"  x = 0.53 y = 0.66 w = 0.19 h = 0.08 text = "LLAMAR ALIADOS" style = "bg_button_active" text_color = "text_primary" on_click = "on_diplo_call_allies" }
-    button = { id = "dip_act_brk"   x = 0.73 y = 0.66 w = 0.19 h = 0.08 text = "ROMPER ALIANZA" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_break_alliance" }
-    button = { id = "dip_act_war"   x = 0.53 y = 0.76 w = 0.39 h = 0.09 text = "DECLARAR GUERRA" style = "bg_button_danger" text_color = "text_primary" on_click = "on_diplo_war" }
+    button = { id = "dip_act_gift"  x = 0.53 y = 0.440 w = 0.19 h = 0.068 text = "ENVIAR MISIÓN (150)" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_gift" }
+    button = { id = "dip_act_trade" x = 0.73 y = 0.440 w = 0.19 h = 0.068 text = "PACTO COMERCIAL" style = "bg_button_active" text_color = "text_primary" on_click = "on_diplo_trade" }
+    button = { id = "dip_act_pass"  x = 0.53 y = 0.518 w = 0.39 h = 0.068 text = "PEDIR PACTO DE PASE TERRITORIAL" bind = "diplo_pass_btn_txt" style = "bg_button_active" text_color = "text_primary" on_click = "on_diplo_pass" }
+    button = { id = "dip_act_ally"  x = 0.53 y = 0.596 w = 0.39 h = 0.072 text = "CREAR ALIANZA DEFENSIVA" style = "bg_button_primary" text_color = "text_dark" on_click = "on_diplo_alliance" }
+    button = { id = "dip_act_call"  x = 0.53 y = 0.678 w = 0.19 h = 0.068 text = "LLAMAR ALIADOS" style = "bg_button_active" text_color = "text_primary" on_click = "on_diplo_call_allies" }
+    button = { id = "dip_act_brk"   x = 0.73 y = 0.678 w = 0.19 h = 0.068 text = "ROMPER ALIANZA" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_break_alliance" }
+    button = { id = "dip_act_war"   x = 0.53 y = 0.758 w = 0.39 h = 0.080 text = "DECLARAR GUERRA" style = "bg_button_danger" text_color = "text_primary" on_click = "on_diplo_war" }
 }

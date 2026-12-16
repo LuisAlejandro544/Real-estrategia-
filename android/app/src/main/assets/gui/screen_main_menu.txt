@@ -5,16 +5,17 @@ screen = {
     id = "main_menu"
     show_globe = yes
 
-    panel = { id = "menu_hero_card" x = 0.05 y = 0.10 w = 0.45 h = 0.80 style = "bg_panel" border = "border_gold" }
-    panel = { id = "menu_header_band" x = 0.05 y = 0.10 w = 0.45 h = 0.14 style = "bg_header" border = "border_bronze" }
+    panel = { id = "menu_hero_card" x = 0.05 y = 0.07 w = 0.45 h = 0.86 style = "bg_panel" border = "border_gold" }
+    panel = { id = "menu_header_band" x = 0.05 y = 0.07 w = 0.45 h = 0.13 style = "bg_header" border = "border_bronze" }
 
-    label = { id = "title_game" x = 0.07 y = 0.13 w = 0.41 h = 0.06 text = "POLITIC WAR" size = 26 color = "text_gold" align = "left" }
-    label = { id = "subtitle_game" x = 0.07 y = 0.185 w = 0.41 h = 0.04 text = "Estrategia Geopolítica Mundial" size = 13 color = "text_secondary" align = "left" }
-    label = { id = "menu_desc" x = 0.07 y = 0.255 w = 0.41 h = 0.10 text = "Dirige tu nación en tiempo real entre 4,198 estados reales, negocia alianzas y domina el tablero mundial." size = 12 color = "text_primary" align = "left" }
+    label = { id = "title_game" x = 0.07 y = 0.095 w = 0.41 h = 0.055 text = "POLITIC WAR" size = 25 color = "text_gold" align = "left" }
+    label = { id = "subtitle_game" x = 0.07 y = 0.148 w = 0.41 h = 0.038 text = "Estrategia Geopolítica Mundial" size = 13 color = "text_secondary" align = "left" }
+    label = { id = "menu_desc" x = 0.07 y = 0.212 w = 0.41 h = 0.090 text = "Dirige tu nación en tiempo real entre 4,198 estados reales, negocia alianzas y domina el tablero mundial." size = 12 color = "text_primary" align = "left" }
 
-    button = { id = "btn_new_campaign" x = 0.07 y = 0.37 w = 0.41 h = 0.085 text = "NUEVA CAMPAÑA GLOBAL" style = "bg_button_primary" text_color = "text_dark" on_click = "on_open_nation_select" }
-    button = { id = "btn_quick_random" x = 0.07 y = 0.475 w = 0.41 h = 0.08 text = "MODO PRESIDENTES ALEATORIOS" style = "bg_button_active" text_color = "text_primary" on_click = "on_quick_start_random" }
-    button = { id = "btn_quick_latam"  x = 0.07 y = 0.575 w = 0.41 h = 0.08 text = "INICIO RÁPIDO: BRASIL" style = "bg_button" text_color = "text_primary" on_click = "on_quick_start_latam" }
-    button = { id = "btn_open_mods"    x = 0.07 y = 0.675 w = 0.41 h = 0.08 text = "GESTOR DE MODS (.TXT / LUA)" style = "bg_button" text_color = "text_primary" on_click = "on_open_mods" }
-    button = { id = "btn_open_settings" x = 0.07 y = 0.775 w = 0.41 h = 0.08 text = "AJUSTES GRÁFICOS Y MOTOR" style = "bg_button" text_color = "text_primary" on_click = "on_open_settings" }
+    button = { id = "btn_new_campaign"  x = 0.07 y = 0.315 w = 0.41 h = 0.082 text = "NUEVA CAMPAÑA GLOBAL" style = "bg_button_primary" text_color = "text_dark" on_click = "on_open_nation_select" }
+    button = { id = "btn_load_saves"    x = 0.07 y = 0.412 w = 0.41 h = 0.078 text = "CARGAR PARTIDA (3 RANURAS + AUTO)" style = "bg_button_active" text_color = "text_primary" on_click = "on_open_saves" }
+    button = { id = "btn_quick_random"  x = 0.07 y = 0.504 w = 0.41 h = 0.076 text = "MODO PRESIDENTES ALEATORIOS" style = "bg_button" text_color = "text_primary" on_click = "on_quick_start_random" }
+    button = { id = "btn_quick_latam"   x = 0.07 y = 0.594 w = 0.41 h = 0.076 text = "INICIO RÁPIDO: BRASIL" style = "bg_button" text_color = "text_primary" on_click = "on_quick_start_latam" }
+    button = { id = "btn_open_mods"     x = 0.07 y = 0.684 w = 0.41 h = 0.076 text = "GESTOR DE MODS (.TXT / LUA)" style = "bg_button" text_color = "text_primary" on_click = "on_open_mods" }
+    button = { id = "btn_open_settings" x = 0.07 y = 0.774 w = 0.41 h = 0.076 text = "AJUSTES GRÁFICOS Y MOTOR" style = "bg_button" text_color = "text_primary" on_click = "on_open_settings" }
 }

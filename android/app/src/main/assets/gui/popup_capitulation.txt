@@ -1,0 +1,18 @@
+# gui/popup_capitulation.txt
+# Popup de rendición enemiga para elegir términos de paz y anexión de territorios.
+
+popup = {
+    id = "capitulation_modal"
+
+    panel = { id = "cap_card" x = 0.190 y = 0.130 w = 0.620 h = 0.720 style = "bg_panel" border = "border_gold" }
+    panel = { id = "cap_hdr"  x = 0.190 y = 0.130 w = 0.620 h = 0.095 style = "bg_header" border = "border_bronze" }
+
+    flag   = { id = "cap_flag"  x = 0.208 y = 0.144 w = 0.070 h = 0.068 bind = "cap_loser_flag" border = "border_gold" }
+    label  = { id = "cap_title" x = 0.290 y = 0.150 w = 0.500 h = 0.056 text = "¡CAPITULACIÓN ENEMIGA!" bind = "cap_title_text" size = 18 color = "text_gold" align = "left" }
+
+    label = { id = "cap_body" x = 0.215 y = 0.242 w = 0.570 h = 0.220 text = "El país enemigo agotó sus fuerzas y ofrece capitular." bind = "cap_body_text" size = 13 color = "text_primary" align = "left" }
+
+    button = { id = "cap_btn_claims" x = 0.215 y = 0.478 w = 0.570 h = 0.095 text = "ANEXAR RECLAMACIONES (+20 c/u)" bind = "cap_btn_claims_txt" style = "bg_button_primary" text_color = "text_dark" on_click = "on_cap_annex_claims" }
+    button = { id = "cap_btn_all"    x = 0.215 y = 0.588 w = 0.570 h = 0.095 text = "ANEXIÓN TOTAL (+80 sin reclamar)" bind = "cap_btn_all_txt" style = "bg_button_danger" text_color = "text_primary" on_click = "on_cap_annex_all" }
+    button = { id = "cap_btn_rep"    x = 0.215 y = 0.698 w = 0.570 h = 0.095 text = "SOLO REPARACIONES DE ORO" bind = "cap_btn_rep_txt" style = "bg_button_active" text_color = "text_primary" on_click = "on_cap_reparations" }
+}
