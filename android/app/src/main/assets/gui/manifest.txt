@@ -1,0 +1,18 @@
+# gui/manifest.txt
+# Lista modular de pantallas y popups cargados por Rust y controlados desde Lua 5.5.
+
+manifest = {
+    screen = "gui/screen_main_menu.txt"
+    screen = "gui/screen_nation_select.txt"
+    screen = "gui/screen_campaign.txt"
+    screen = "gui/screen_diplomacy.txt"
+    screen = "gui/screen_military.txt"
+    screen = "gui/screen_economy.txt"
+    screen = "gui/screen_parliament.txt"
+    screen = "gui/screen_research.txt"
+    screen = "gui/screen_mods.txt"
+    screen = "gui/screen_settings.txt"
+    popup = "gui/popup_province.txt"
+    popup = "gui/popup_event.txt"
+    popup = "gui/popup_pause.txt"
+}

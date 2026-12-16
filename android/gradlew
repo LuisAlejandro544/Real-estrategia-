@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# android/gradlew
+# Script wrapper de Gradle compatible con CI/GitHub Actions y Android Studio.
+set -eu
+APP_HOME=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if command -v gradle >/dev/null 2>&1; then
+  exec gradle -p "$APP_HOME" "$@"
+fi
+echo "Gradle no encontrado en PATH; ejecuta mediante GitHub Actions (.github/workflows/build-apk.yml) o Android Studio." >&2
+exit 1

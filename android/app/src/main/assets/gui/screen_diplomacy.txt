@@ -1,0 +1,39 @@
+# gui/screen_diplomacy.txt
+# Pantalla dedicada de Diplomacia y Creación de Alianzas Internacionales.
+
+screen = {
+    id = "diplomacy"
+    show_globe = no
+
+    panel = { id = "dip_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" }
+    panel = { id = "dip_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.11 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "dip_title" x = 0.06 y = 0.065 w = 0.60 h = 0.05 text = "CANCILLERÍA Y ALIANZAS GLOBALES" size = 21 color = "text_gold" align = "left" }
+    button = { id = "dip_back" x = 0.78 y = 0.055 w = 0.16 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
+
+    panel = { id = "dip_target_card" x = 0.05 y = 0.18 w = 0.42 h = 0.74 style = "bg_card" border = "border_bronze" }
+    label = { id = "dip_list_lbl" x = 0.07 y = 0.20 w = 0.38 h = 0.04 text = "POTENCIAS (O TOCA CUALQUIER PAÍS EN EL GLOBO)" size = 12 color = "text_gold" align = "left" }
+
+    button = { id = "dip_n_arg" x = 0.07 y = 0.26 w = 0.18 h = 0.07 text = "Argentina" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_target_ARG" }
+    button = { id = "dip_n_bra" x = 0.27 y = 0.26 w = 0.18 h = 0.07 text = "Brasil"    style = "bg_button" text_color = "text_primary" on_click = "on_diplo_target_BRA" }
+    button = { id = "dip_n_mex" x = 0.07 y = 0.345 w = 0.18 h = 0.07 text = "México"    style = "bg_button" text_color = "text_primary" on_click = "on_diplo_target_MEX" }
+    button = { id = "dip_n_col" x = 0.27 y = 0.345 w = 0.18 h = 0.07 text = "Colombia"  style = "bg_button" text_color = "text_primary" on_click = "on_diplo_target_COL" }
+    button = { id = "dip_n_per" x = 0.07 y = 0.43 w = 0.18 h = 0.07 text = "Perú"      style = "bg_button" text_color = "text_primary" on_click = "on_diplo_target_PER" }
+    button = { id = "dip_n_chl" x = 0.27 y = 0.43 w = 0.18 h = 0.07 text = "Chile"     style = "bg_button" text_color = "text_primary" on_click = "on_diplo_target_CHL" }
+    button = { id = "dip_n_usa" x = 0.07 y = 0.515 w = 0.18 h = 0.07 text = "EE. UU."   style = "bg_button" text_color = "text_primary" on_click = "on_diplo_target_USA" }
+    button = { id = "dip_n_esp" x = 0.27 y = 0.515 w = 0.18 h = 0.07 text = "España"    style = "bg_button" text_color = "text_primary" on_click = "on_diplo_target_ESP" }
+
+    label = { id = "dip_allies_lbl" x = 0.07 y = 0.62 w = 0.38 h = 0.26 text = "Alianzas activas: Ninguna" bind = "diplo_allies_summary" size = 13 color = "text_primary" align = "left" }
+
+    panel = { id = "dip_actions_card" x = 0.50 y = 0.18 w = 0.45 h = 0.74 style = "bg_card" border = "border_gold" }
+    label = { id = "dip_sel_name" x = 0.53 y = 0.205 w = 0.39 h = 0.05 text = "Objetivo: Argentina" bind = "diplo_target_name" size = 18 color = "text_gold" align = "left" }
+    label = { id = "dip_sel_rel"  x = 0.53 y = 0.265 w = 0.39 h = 0.08 text = "Relación: +15" bind = "diplo_target_status" size = 13 color = "text_primary" align = "left" }
+    label = { id = "dip_feedback" x = 0.53 y = 0.355 w = 0.39 h = 0.08 text = "Propuesta." bind = "diplo_feedback" size = 12 color = "text_secondary" align = "left" }
+
+    button = { id = "dip_act_gift"  x = 0.53 y = 0.45 w = 0.19 h = 0.08 text = "ENVIAR MISIÓN (150)" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_gift" }
+    button = { id = "dip_act_trade" x = 0.73 y = 0.45 w = 0.19 h = 0.08 text = "PACTO COMERCIAL" style = "bg_button_active" text_color = "text_primary" on_click = "on_diplo_trade" }
+    button = { id = "dip_act_ally"  x = 0.53 y = 0.55 w = 0.39 h = 0.09 text = "CREAR ALIANZA DEFENSIVA" style = "bg_button_primary" text_color = "text_dark" on_click = "on_diplo_alliance" }
+    button = { id = "dip_act_call"  x = 0.53 y = 0.66 w = 0.19 h = 0.08 text = "LLAMAR ALIADOS" style = "bg_button_active" text_color = "text_primary" on_click = "on_diplo_call_allies" }
+    button = { id = "dip_act_brk"   x = 0.73 y = 0.66 w = 0.19 h = 0.08 text = "ROMPER ALIANZA" style = "bg_button" text_color = "text_primary" on_click = "on_diplo_break_alliance" }
+    button = { id = "dip_act_war"   x = 0.53 y = 0.76 w = 0.39 h = 0.09 text = "DECLARAR GUERRA" style = "bg_button_danger" text_color = "text_primary" on_click = "on_diplo_war" }
+}

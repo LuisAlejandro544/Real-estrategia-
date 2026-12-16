@@ -1,0 +1,47 @@
+# common/units.txt
+# Plantillas de unidades militares moddeables.
+# Utilizadas por Rust (resolución de combate/movimiento) y Lua (reclutamiento y UI).
+
+unit = {
+    id = "infantry"
+    name = "División de Infantería"
+    cost_gold = 140
+    cost_manpower = 450
+    attack = 12
+    defense = 15
+    speed = 2
+    andes_bonus = 1.0
+}
+
+unit = {
+    id = "andean_mountaineers"
+    name = "Cazadores Andinos"
+    cost_gold = 210
+    cost_manpower = 380
+    attack = 16
+    defense = 20
+    speed = 2
+    andes_bonus = 1.45
+}
+
+unit = {
+    id = "artillery"
+    name = "Brigada de Artillería"
+    cost_gold = 280
+    cost_manpower = 320
+    attack = 24
+    defense = 11
+    speed = 1
+    andes_bonus = 0.90
+}
+
+unit = {
+    id = "armored"
+    name = "Columna Blindada"
+    cost_gold = 390
+    cost_manpower = 400
+    attack = 30
+    defense = 22
+    speed = 3
+    andes_bonus = 0.75
+}

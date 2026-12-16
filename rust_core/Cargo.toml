@@ -1,0 +1,34 @@
+# rust_core/Cargo.toml
+# Manifiesto de dependencias en Rust (Edition 2024) para el núcleo del juego:
+# - mlua 0.12 con Lua 5.5 compilado (vendored, licencia MIT)
+# - gltf 1.4 para cargar el mapa mundial .glb (MIT/Apache-2.0)
+# - glow 0.16 para OpenGL ES 3.0 multiplataforma/Android (MIT/Apache-2.0)
+# - glam 0.29 para álgebra vectorial/matricial 3D (MIT/Apache-2.0)
+# - fontdue 0.9 para rasterización de fuentes en UI (MIT/Apache-2.0/Zlib)
+
+[package]
+name = "estrategia_core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "estrategia_core"
+crate-type = ["lib", "cdylib"]
+
+[dependencies]
+mlua = { version = "0.12", features = ["lua55", "vendored"] }
+gltf = "1.4"
+glow = "0.16"
+glam = "0.29"
+fontdue = "0.9"
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-sys = "0.6"
+android_logger = "0.14"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "symbols"

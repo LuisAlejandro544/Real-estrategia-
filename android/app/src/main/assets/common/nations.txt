@@ -1,0 +1,342 @@
+# common/nations.txt
+# Define las naciones jugables del mundo en formato moddeable .txt.
+# Cada bloque nation define color en el mapa político, recursos iniciales,
+# doctrina y personalidad que lee lua/ai_minor.lua para diplomacia y decisiones.
+
+nation = {
+    iso = "BRA"
+    name = "República Federativa del Brasil"
+    short_name = "Brasil"
+    region = "latam"
+    color = { 34 139 76 }
+    treasury = 1200
+    manpower = 4800
+    stability = 74
+    personality = "expansionist_trade"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "ARG"
+    name = "República Argentina"
+    short_name = "Argentina"
+    region = "latam"
+    color = { 74 144 217 }
+    treasury = 980
+    manpower = 3400
+    stability = 68
+    personality = "balanced_industrial"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "MEX"
+    name = "Estados Unidos Mexicanos"
+    short_name = "México"
+    region = "latam"
+    color = { 30 118 82 }
+    treasury = 1100
+    manpower = 4200
+    stability = 70
+    personality = "diplomatic_defense"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "COL"
+    name = "República de Colombia"
+    short_name = "Colombia"
+    region = "latam"
+    color = { 218 175 42 }
+    treasury = 820
+    manpower = 2900
+    stability = 66
+    personality = "andean_fortress"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "PER"
+    name = "República del Perú"
+    short_name = "Perú"
+    region = "latam"
+    color = { 196 54 62 }
+    treasury = 760
+    manpower = 2500
+    stability = 65
+    personality = "andean_fortress"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "CHL"
+    name = "República de Chile"
+    short_name = "Chile"
+    region = "latam"
+    color = { 54 88 182 }
+    treasury = 860
+    manpower = 2100
+    stability = 78
+    personality = "maritime_trade"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "VEN"
+    name = "República de Venezuela"
+    short_name = "Venezuela"
+    region = "latam"
+    color = { 164 48 64 }
+    treasury = 790
+    manpower = 2300
+    stability = 58
+    personality = "resource_ambitious"
+    ideology = "federal"
+}
+
+nation = {
+    iso = "ECU"
+    name = "República del Ecuador"
+    short_name = "Ecuador"
+    region = "latam"
+    color = { 232 198 68 }
+    treasury = 540
+    manpower = 1500
+    stability = 67
+    personality = "diplomatic_defense"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "BOL"
+    name = "Estado de Bolivia"
+    short_name = "Bolivia"
+    region = "latam"
+    color = { 126 158 58 }
+    treasury = 500
+    manpower = 1450
+    stability = 63
+    personality = "andean_fortress"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "PRY"
+    name = "República del Paraguay"
+    short_name = "Paraguay"
+    region = "latam"
+    color = { 184 68 78 }
+    treasury = 460
+    manpower = 1200
+    stability = 71
+    personality = "balanced_industrial"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "URY"
+    name = "República Oriental del Uruguay"
+    short_name = "Uruguay"
+    region = "latam"
+    color = { 98 176 226 }
+    treasury = 580
+    manpower = 1050
+    stability = 82
+    personality = "maritime_trade"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "CUB"
+    name = "República de Cuba"
+    short_name = "Cuba"
+    region = "latam"
+    color = { 46 108 168 }
+    treasury = 520
+    manpower = 1600
+    stability = 69
+    personality = "diplomatic_defense"
+    ideology = "social_state"
+}
+
+nation = {
+    iso = "DOM"
+    name = "República Dominicana"
+    short_name = "Rep. Dominicana"
+    region = "latam"
+    color = { 62 96 176 }
+    treasury = 490
+    manpower = 1350
+    stability = 72
+    personality = "maritime_trade"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "GTM"
+    name = "República de Guatemala"
+    short_name = "Guatemala"
+    region = "latam"
+    color = { 82 162 204 }
+    treasury = 430
+    manpower = 1400
+    stability = 62
+    personality = "diplomatic_defense"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "PAN"
+    name = "República de Panamá"
+    short_name = "Panamá"
+    region = "latam"
+    color = { 212 92 78 }
+    treasury = 680
+    manpower = 950
+    stability = 76
+    personality = "maritime_trade"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "CRI"
+    name = "República de Costa Rica"
+    short_name = "Costa Rica"
+    region = "latam"
+    color = { 68 122 192 }
+    treasury = 510
+    manpower = 900
+    stability = 84
+    personality = "maritime_trade"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "USA"
+    name = "Estados Unidos"
+    short_name = "EE. UU."
+    region = "world"
+    color = { 58 102 168 }
+    treasury = 2800
+    manpower = 7500
+    stability = 76
+    personality = "expansionist_trade"
+    ideology = "federal"
+}
+
+nation = {
+    iso = "CAN"
+    name = "Canadá"
+    short_name = "Canadá"
+    region = "world"
+    color = { 202 68 68 }
+    treasury = 1750
+    manpower = 3600
+    stability = 84
+    personality = "diplomatic_defense"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "ESP"
+    name = "Reino de España"
+    short_name = "España"
+    region = "world"
+    color = { 214 166 36 }
+    treasury = 1600
+    manpower = 3800
+    stability = 74
+    personality = "maritime_trade"
+    ideology = "constitutional"
+}
+
+nation = {
+    iso = "FRA"
+    name = "República Francesa"
+    short_name = "Francia"
+    region = "world"
+    color = { 54 92 178 }
+    treasury = 2100
+    manpower = 4500
+    stability = 75
+    personality = "balanced_industrial"
+    ideology = "republic"
+}
+
+nation = {
+    iso = "DEU"
+    name = "República Federal de Alemania"
+    short_name = "Alemania"
+    region = "world"
+    color = { 98 106 116 }
+    treasury = 2350
+    manpower = 4900
+    stability = 79
+    personality = "balanced_industrial"
+    ideology = "federal"
+}
+
+nation = {
+    iso = "GBR"
+    name = "Reino Unido"
+    short_name = "Reino Unido"
+    region = "world"
+    color = { 188 58 76 }
+    treasury = 2150
+    manpower = 4100
+    stability = 78
+    personality = "maritime_trade"
+    ideology = "constitutional"
+}
+
+nation = {
+    iso = "CHN"
+    name = "República Popular China"
+    short_name = "China"
+    region = "world"
+    color = { 196 48 48 }
+    treasury = 2700
+    manpower = 9800
+    stability = 75
+    personality = "balanced_industrial"
+    ideology = "centralized"
+}
+
+nation = {
+    iso = "RUS"
+    name = "Federación Rusa"
+    short_name = "Rusia"
+    region = "world"
+    color = { 62 128 74 }
+    treasury = 1950
+    manpower = 6800
+    stability = 68
+    personality = "resource_ambitious"
+    ideology = "federal"
+}
+
+nation = {
+    iso = "IND"
+    name = "República de la India"
+    short_name = "India"
+    region = "world"
+    color = { 222 126 42 }
+    treasury = 2050
+    manpower = 9200
+    stability = 71
+    personality = "balanced_industrial"
+    ideology = "federal"
+}
+
+nation = {
+    iso = "JPN"
+    name = "Japón"
+    short_name = "Japón"
+    region = "world"
+    color = { 214 96 122 }
+    treasury = 2200
+    manpower = 4200
+    stability = 83
+    personality = "maritime_trade"
+    ideology = "constitutional"
+}

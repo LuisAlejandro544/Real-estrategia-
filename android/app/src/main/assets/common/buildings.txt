@@ -1,0 +1,38 @@
+# common/buildings.txt
+# Infraestructura provincial moddeable en formato .txt.
+
+building = {
+    id = "factory"
+    name = "Complejo Industrial"
+    cost_gold = 260
+    tax_bonus = 4
+    manpower_bonus = 40
+    defense_bonus = 0
+}
+
+building = {
+    id = "trade_port"
+    name = "Puerto Comercial"
+    cost_gold = 210
+    tax_bonus = 3
+    manpower_bonus = 60
+    defense_bonus = 1
+}
+
+building = {
+    id = "fortress"
+    name = "Bastión Defensivo"
+    cost_gold = 240
+    tax_bonus = 0
+    manpower_bonus = 0
+    defense_bonus = 8
+}
+
+building = {
+    id = "railroad"
+    name = "Corredor Ferroviario"
+    cost_gold = 190
+    tax_bonus = 2
+    manpower_bonus = 90
+    defense_bonus = 2
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Territorio Austral: Estrategia Global",
+  "description": "Juego móvil (.apk) de estrategia global en OpenGL ES 3.0, Rust y Lua 5.5 con mapa mundial .glb detallado en Latinoamérica.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,16 @@
+# gui/popup_pause.txt
+# Popup de pausa y navegación rápida dentro de campaña.
+
+popup = {
+    id = "pause_modal"
+
+    panel = { id = "pz_card" x = 0.30 y = 0.20 w = 0.40 h = 0.58 style = "bg_panel" border = "border_gold" }
+    panel = { id = "pz_hdr"  x = 0.30 y = 0.20 w = 0.40 h = 0.10 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "pz_title" x = 0.33 y = 0.225 w = 0.34 h = 0.05 text = "MENÚ DE CAMPAÑA" size = 18 color = "text_gold" align = "center" }
+
+    button = { id = "pz_resume"   x = 0.34 y = 0.33 w = 0.32 h = 0.085 text = "CONTINUAR PARTIDA" style = "bg_button_primary" text_color = "text_dark" on_click = "on_close_popup" }
+    button = { id = "pz_settings" x = 0.34 y = 0.435 w = 0.32 h = 0.085 text = "AJUSTES GRÁFICOS" style = "bg_button" text_color = "text_primary" on_click = "on_open_settings" }
+    button = { id = "pz_mods"     x = 0.34 y = 0.54 w = 0.32 h = 0.085 text = "GESTOR DE MODS" style = "bg_button" text_color = "text_primary" on_click = "on_open_mods" }
+    button = { id = "pz_exit"     x = 0.34 y = 0.645 w = 0.32 h = 0.085 text = "SALIR AL MENÚ PRINCIPAL" style = "bg_button_danger" text_color = "text_primary" on_click = "on_back_main_menu" }
+}

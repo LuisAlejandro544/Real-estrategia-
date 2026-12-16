@@ -1,0 +1,21 @@
+# gui/screen_settings.txt
+# Pantalla dedicada de Ajustes de Renderizado OpenGL ES 3.0 y Motor Rust/Lua.
+
+screen = {
+    id = "settings"
+    show_globe = no
+
+    panel = { id = "set_bg" x = 0.04 y = 0.05 w = 0.92 h = 0.90 style = "bg_panel" border = "border_gold" }
+    panel = { id = "set_hdr" x = 0.04 y = 0.05 w = 0.92 h = 0.12 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "set_title" x = 0.07 y = 0.08 w = 0.60 h = 0.06 text = "AJUSTES GRÁFICOS OPENGL ES 3.0" size = 22 color = "text_gold" align = "left" }
+    button = { id = "set_back" x = 0.77 y = 0.07 w = 0.16 h = 0.08 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_previous" }
+
+    panel = { id = "set_card" x = 0.07 y = 0.21 w = 0.86 h = 0.66 style = "bg_card" border = "border_bronze" }
+    label = { id = "set_summary" x = 0.10 y = 0.25 w = 0.80 h = 0.16 text = "Relieve Andino 3D: Activado | Fronteras: Visibles | IA Híbrida: Lua 5.5 + Rust" bind = "settings_summary" size = 15 color = "text_primary" align = "left" }
+
+    button = { id = "btn_tog_borders" x = 0.10 y = 0.44 w = 0.38 h = 0.12 text = "ALTERNAR FRONTERAS 3D" style = "bg_button" text_color = "text_primary" on_click = "on_toggle_borders" }
+    button = { id = "btn_focus_latam" x = 0.52 y = 0.44 w = 0.38 h = 0.12 text = "CENTRAR CÁMARA EN LATAM" style = "bg_button_active" text_color = "text_primary" on_click = "on_focus_latam" }
+    button = { id = "btn_sens_down"   x = 0.10 y = 0.62 w = 0.38 h = 0.12 text = "SENSIBILIDAD TÁCTIL -"  style = "bg_button" text_color = "text_primary" on_click = "on_sens_down" }
+    button = { id = "btn_sens_up"     x = 0.52 y = 0.62 w = 0.38 h = 0.12 text = "SENSIBILIDAD TÁCTIL +"  style = "bg_button_primary" text_color = "text_dark" on_click = "on_sens_up" }
+}

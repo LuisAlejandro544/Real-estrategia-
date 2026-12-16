@@ -1,0 +1,237 @@
+# Catálogo automático de nombres reales de países presentes en el mapa .glb
+
+country = { iso = "ABW" name = "Aruba" }
+country = { iso = "AFG" name = "Afganistán" }
+country = { iso = "AGO" name = "Angola" }
+country = { iso = "ALB" name = "Albania" }
+country = { iso = "ALD" name = "Åland" }
+country = { iso = "AND" name = "Andorra" }
+country = { iso = "ARE" name = "Emiratos Árabes Unidos" }
+country = { iso = "ARG" name = "Argentina" }
+country = { iso = "ARM" name = "Armenia" }
+country = { iso = "ASM" name = "Samoa Estadounidense" }
+country = { iso = "ATF" name = "Tierras Australes y Antárticas Francesas" }
+country = { iso = "ATG" name = "Antigua y Barbuda" }
+country = { iso = "AUS" name = "Australia" }
+country = { iso = "AUT" name = "Austria" }
+country = { iso = "AZE" name = "Azerbaiyán" }
+country = { iso = "BDI" name = "Burundi" }
+country = { iso = "BEL" name = "Bélgica" }
+country = { iso = "BEN" name = "Benín" }
+country = { iso = "BFA" name = "Burkina Faso" }
+country = { iso = "BGD" name = "Bangladés" }
+country = { iso = "BGR" name = "Bulgaria" }
+country = { iso = "BHR" name = "Baréin" }
+country = { iso = "BHS" name = "Bahamas" }
+country = { iso = "BIH" name = "Bosnia y Herzegovina" }
+country = { iso = "BLM" name = "San Bartolomé" }
+country = { iso = "BLR" name = "Bielorrusia" }
+country = { iso = "BLZ" name = "Belice" }
+country = { iso = "BOL" name = "Bolivia" }
+country = { iso = "BRA" name = "Brasil" }
+country = { iso = "BRB" name = "Barbados" }
+country = { iso = "BRN" name = "Brunéi" }
+country = { iso = "BTN" name = "Bután" }
+country = { iso = "BWA" name = "Botsuana" }
+country = { iso = "CAF" name = "República Centroafricana" }
+country = { iso = "CAN" name = "Canadá" }
+country = { iso = "CHE" name = "Suiza" }
+country = { iso = "CHL" name = "Chile" }
+country = { iso = "CHN" name = "China" }
+country = { iso = "CIV" name = "Costa de Marfil" }
+country = { iso = "CLP" name = "Clipperton Island" }
+country = { iso = "CMR" name = "Camerún" }
+country = { iso = "COD" name = "República Democrática del Congo" }
+country = { iso = "COG" name = "República del Congo" }
+country = { iso = "COK" name = "Islas Cook" }
+country = { iso = "COL" name = "Colombia" }
+country = { iso = "COM" name = "Comoras" }
+country = { iso = "CPV" name = "Cabo Verde" }
+country = { iso = "CRI" name = "Costa Rica" }
+country = { iso = "CUB" name = "Cuba" }
+country = { iso = "CUW" name = "Curazao" }
+country = { iso = "CYM" name = "Islas Caimán" }
+country = { iso = "CYN" name = "República Turca del Norte de Chipre" }
+country = { iso = "CYP" name = "Chipre" }
+country = { iso = "CZE" name = "República Checa" }
+country = { iso = "DEU" name = "Alemania" }
+country = { iso = "DJI" name = "Yibuti" }
+country = { iso = "DMA" name = "Dominica" }
+country = { iso = "DNK" name = "Dinamarca" }
+country = { iso = "DOM" name = "República Dominicana" }
+country = { iso = "DZA" name = "Argelia" }
+country = { iso = "ECU" name = "Ecuador" }
+country = { iso = "EGY" name = "Egipto" }
+country = { iso = "ERI" name = "Eritrea" }
+country = { iso = "ESB" name = "Dhekelia Sovereign Base Area" }
+country = { iso = "ESP" name = "España" }
+country = { iso = "EST" name = "Estonia" }
+country = { iso = "ETH" name = "Etiopía" }
+country = { iso = "FIN" name = "Finlandia" }
+country = { iso = "FJI" name = "Fiyi" }
+country = { iso = "FLK" name = "Islas Malvinas" }
+country = { iso = "FRA" name = "Francia" }
+country = { iso = "FRO" name = "Islas Feroe" }
+country = { iso = "FSM" name = "Estados Federados de Micronesia" }
+country = { iso = "GAB" name = "Gabón" }
+country = { iso = "GBR" name = "Reino Unido" }
+country = { iso = "GEO" name = "Georgia" }
+country = { iso = "GGY" name = "Guernsey" }
+country = { iso = "GHA" name = "Ghana" }
+country = { iso = "GIN" name = "Guinea" }
+country = { iso = "GMB" name = "Gambia" }
+country = { iso = "GNB" name = "Guinea-Bisáu" }
+country = { iso = "GNQ" name = "Guinea Ecuatorial" }
+country = { iso = "GRC" name = "Grecia" }
+country = { iso = "GRD" name = "Granada" }
+country = { iso = "GRL" name = "Groenlandia" }
+country = { iso = "GTM" name = "Guatemala" }
+country = { iso = "GUF" name = "France" }
+country = { iso = "GUM" name = "Guam" }
+country = { iso = "GUY" name = "Guyana" }
+country = { iso = "HKG" name = "Hong Kong" }
+country = { iso = "HMD" name = "Islas Heard y McDonald" }
+country = { iso = "HND" name = "Honduras" }
+country = { iso = "HRV" name = "Croacia" }
+country = { iso = "HTI" name = "Haití" }
+country = { iso = "HUN" name = "Hungría" }
+country = { iso = "IDN" name = "Indonesia" }
+country = { iso = "IMN" name = "Isla de Man" }
+country = { iso = "IND" name = "India" }
+country = { iso = "IOA" name = "Territorios Australianos del Océano Índico" }
+country = { iso = "IOT" name = "Territorio Británico del Océano Índico" }
+country = { iso = "IRL" name = "Irlanda" }
+country = { iso = "IRN" name = "Irán" }
+country = { iso = "IRQ" name = "Irak" }
+country = { iso = "ISL" name = "Islandia" }
+country = { iso = "ISR" name = "Israel" }
+country = { iso = "ITA" name = "Italia" }
+country = { iso = "JAM" name = "Jamaica" }
+country = { iso = "JEY" name = "Jersey" }
+country = { iso = "JOR" name = "Jordania" }
+country = { iso = "JPN" name = "Japón" }
+country = { iso = "KAB" name = "Baykonur Cosmodrome" }
+country = { iso = "KAS" name = "Glaciar de Siachen" }
+country = { iso = "KAZ" name = "Kazajistán" }
+country = { iso = "KEN" name = "Kenia" }
+country = { iso = "KGZ" name = "Kirguistán" }
+country = { iso = "KHM" name = "Camboya" }
+country = { iso = "KIR" name = "Kiribati" }
+country = { iso = "KNA" name = "San Cristóbal y Nieves" }
+country = { iso = "KOR" name = "Corea del Sur" }
+country = { iso = "KOS" name = "Kosovo" }
+country = { iso = "KWT" name = "Kuwait" }
+country = { iso = "LAO" name = "Laos" }
+country = { iso = "LBN" name = "Líbano" }
+country = { iso = "LBR" name = "Liberia" }
+country = { iso = "LBY" name = "Libia" }
+country = { iso = "LCA" name = "Santa Lucía" }
+country = { iso = "LKA" name = "Sri Lanka" }
+country = { iso = "LSO" name = "Lesoto" }
+country = { iso = "LTU" name = "Lituania" }
+country = { iso = "LUX" name = "Luxemburgo" }
+country = { iso = "LVA" name = "Letonia" }
+country = { iso = "MAF" name = "San Martín" }
+country = { iso = "MAR" name = "Marruecos" }
+country = { iso = "MDA" name = "Moldavia" }
+country = { iso = "MDG" name = "Madagascar" }
+country = { iso = "MDV" name = "Maldivas" }
+country = { iso = "MEX" name = "México" }
+country = { iso = "MHL" name = "Islas Marshall" }
+country = { iso = "MKD" name = "Macedonia del Norte" }
+country = { iso = "MLI" name = "Malí" }
+country = { iso = "MLT" name = "Malta" }
+country = { iso = "MMR" name = "Birmania" }
+country = { iso = "MNE" name = "Montenegro" }
+country = { iso = "MNG" name = "Mongolia" }
+country = { iso = "MNP" name = "Islas Marianas del Norte" }
+country = { iso = "MOZ" name = "Mozambique" }
+country = { iso = "MRT" name = "Mauritania" }
+country = { iso = "MSR" name = "Montserrat" }
+country = { iso = "MUS" name = "Mauricio" }
+country = { iso = "MWI" name = "Malaui" }
+country = { iso = "MYS" name = "Malasia" }
+country = { iso = "NAM" name = "Namibia" }
+country = { iso = "NCL" name = "Nueva Caledonia" }
+country = { iso = "NER" name = "Níger" }
+country = { iso = "NFK" name = "Isla Norfolk" }
+country = { iso = "NGA" name = "Nigeria" }
+country = { iso = "NIC" name = "Nicaragua" }
+country = { iso = "NIU" name = "Niue" }
+country = { iso = "NLD" name = "Países Bajos" }
+country = { iso = "NOR" name = "Noruega" }
+country = { iso = "NPL" name = "Nepal" }
+country = { iso = "NZL" name = "Nueva Zelanda" }
+country = { iso = "OMN" name = "Omán" }
+country = { iso = "PAK" name = "Pakistán" }
+country = { iso = "PAN" name = "Panamá" }
+country = { iso = "PER" name = "Perú" }
+country = { iso = "PHL" name = "Filipinas" }
+country = { iso = "PLW" name = "Palaos" }
+country = { iso = "PNG" name = "Papúa Nueva Guinea" }
+country = { iso = "POL" name = "Polonia" }
+country = { iso = "PRI" name = "Puerto Rico" }
+country = { iso = "PRK" name = "Corea del Norte" }
+country = { iso = "PRT" name = "Portugal" }
+country = { iso = "PRY" name = "Paraguay" }
+country = { iso = "PSX" name = "Palestina" }
+country = { iso = "PYF" name = "Polinesia Francesa" }
+country = { iso = "QAT" name = "Catar" }
+country = { iso = "ROU" name = "Rumania" }
+country = { iso = "RUS" name = "Rusia" }
+country = { iso = "RWA" name = "Ruanda" }
+country = { iso = "SAH" name = "Sahara Occidental" }
+country = { iso = "SAU" name = "Arabia Saudita" }
+country = { iso = "SDN" name = "Sudán" }
+country = { iso = "SDS" name = "Sudán del Sur" }
+country = { iso = "SEN" name = "Senegal" }
+country = { iso = "SGP" name = "Singapur" }
+country = { iso = "SGS" name = "Islas Georgias del Sur y Sandwich del Sur" }
+country = { iso = "SHN" name = "Isla Santa Elena" }
+country = { iso = "SLB" name = "Islas Salomón" }
+country = { iso = "SLE" name = "Sierra Leona" }
+country = { iso = "SLV" name = "El Salvador" }
+country = { iso = "SOL" name = "Somalilandia" }
+country = { iso = "SOM" name = "Somalia" }
+country = { iso = "SPM" name = "San Pedro y Miquelón" }
+country = { iso = "SRB" name = "Serbia" }
+country = { iso = "STP" name = "Santo Tomé y Príncipe" }
+country = { iso = "SUR" name = "Surinam" }
+country = { iso = "SVK" name = "Eslovaquia" }
+country = { iso = "SVN" name = "Eslovenia" }
+country = { iso = "SWE" name = "Suecia" }
+country = { iso = "SWZ" name = "Suazilandia" }
+country = { iso = "SXM" name = "San Martín" }
+country = { iso = "SYC" name = "Seychelles" }
+country = { iso = "SYR" name = "Siria" }
+country = { iso = "TCA" name = "Islas Turcas y Caicos" }
+country = { iso = "TCD" name = "Chad" }
+country = { iso = "TGO" name = "Togo" }
+country = { iso = "THA" name = "Tailandia" }
+country = { iso = "TJK" name = "Tayikistán" }
+country = { iso = "TKM" name = "Turkmenistán" }
+country = { iso = "TLS" name = "Timor Oriental" }
+country = { iso = "TON" name = "Tonga" }
+country = { iso = "TTO" name = "Trinidad y Tobago" }
+country = { iso = "TUN" name = "Túnez" }
+country = { iso = "TUR" name = "Turquía" }
+country = { iso = "TWN" name = "República de China" }
+country = { iso = "TZA" name = "Tanzania" }
+country = { iso = "UGA" name = "Uganda" }
+country = { iso = "UKR" name = "Ucrania" }
+country = { iso = "URY" name = "Uruguay" }
+country = { iso = "USA" name = "Estados Unidos" }
+country = { iso = "UZB" name = "Uzbekistán" }
+country = { iso = "VCT" name = "San Vicente y las Granadinas" }
+country = { iso = "VEN" name = "Venezuela" }
+country = { iso = "VGB" name = "Islas Vírgenes Británicas" }
+country = { iso = "VIR" name = "Islas Vírgenes de los Estados Unidos" }
+country = { iso = "VNM" name = "Vietnam" }
+country = { iso = "VUT" name = "Vanuatu" }
+country = { iso = "WLF" name = "Wallis y Futuna" }
+country = { iso = "WSB" name = "Akrotiri Sovereign Base Area" }
+country = { iso = "WSM" name = "Samoa" }
+country = { iso = "YEM" name = "Yemen" }
+country = { iso = "ZAF" name = "Sudáfrica" }
+country = { iso = "ZMB" name = "Zambia" }
+country = { iso = "ZWE" name = "Zimbabue" }

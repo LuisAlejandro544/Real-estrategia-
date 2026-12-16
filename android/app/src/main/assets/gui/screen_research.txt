@@ -1,0 +1,25 @@
+# gui/screen_research.txt
+# Pantalla dedicada del Árbol de Investigación Global para todos los países (Próximamente).
+
+screen = {
+    id = "research"
+    show_globe = no
+
+    panel = { id = "res_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" }
+    panel = { id = "res_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.11 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "res_title" x = 0.06 y = 0.065 w = 0.62 h = 0.05 text = "ÁRBOL DE INVESTIGACIÓN GLOBAL (PRÓXIMAMENTE)" size = 21 color = "text_gold" align = "left" }
+    button = { id = "res_back" x = 0.78 y = 0.055 w = 0.16 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
+
+    panel = { id = "res_branches" x = 0.06 y = 0.19 w = 0.42 h = 0.71 style = "bg_card" border = "border_bronze" }
+    label = { id = "res_br_hdr" x = 0.08 y = 0.215 w = 0.38 h = 0.05 text = "RAMAS TECNOLÓGICAS GLOBALES" size = 16 color = "text_gold" align = "left" }
+
+    button = { id = "res_b_eco" x = 0.08 y = 0.29 w = 0.38 h = 0.11 text = "Industria y PIB • [Próximamente]" style = "bg_button_active" text_color = "text_primary" on_click = "on_res_branch_eco" }
+    button = { id = "res_b_mil" x = 0.08 y = 0.43 w = 0.38 h = 0.11 text = "Doctrina Militar • [Próximamente]" style = "bg_button" text_color = "text_primary" on_click = "on_res_branch_mil" }
+    button = { id = "res_b_log" x = 0.08 y = 0.57 w = 0.38 h = 0.11 text = "Logística Global • [Próximamente]" style = "bg_button" text_color = "text_primary" on_click = "on_res_branch_log" }
+    button = { id = "res_b_dip" x = 0.08 y = 0.71 w = 0.38 h = 0.11 text = "Estado y Diplomacia • [Próximamente]" style = "bg_button" text_color = "text_primary" on_click = "on_res_branch_dip" }
+
+    panel = { id = "res_detail" x = 0.51 y = 0.19 w = 0.43 h = 0.71 style = "bg_card" border = "border_gold" }
+    label = { id = "res_sel_title" x = 0.54 y = 0.22 w = 0.37 h = 0.06 text = "Rama: Industria y PIB" bind = "res_selected_title" size = 18 color = "text_gold" align = "left" }
+    label = { id = "res_sel_body" x = 0.54 y = 0.31 w = 0.37 h = 0.48 text = "Árbol global en preparación." bind = "res_detail_body" size = 14 color = "text_primary" align = "left" }
+}

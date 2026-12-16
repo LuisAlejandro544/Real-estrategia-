@@ -1,0 +1,15 @@
+# gui/popup_event.txt
+# Popup de eventos dinámicos generados por lua/events.lua.
+
+popup = {
+    id = "event_modal"
+
+    panel = { id = "ev_card" x = 0.20 y = 0.18 w = 0.60 h = 0.60 style = "bg_panel" border = "border_gold" }
+    panel = { id = "ev_hdr"  x = 0.20 y = 0.18 w = 0.60 h = 0.11 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "ev_title" x = 0.23 y = 0.21 w = 0.54 h = 0.05 text = "DESPACHO DIPLOMÁTICO" bind = "event_title" size = 19 color = "text_gold" align = "left" }
+    label = { id = "ev_body"  x = 0.23 y = 0.32 w = 0.54 h = 0.22 text = "Contenido del evento." bind = "event_body" size = 14 color = "text_primary" align = "left" }
+
+    button = { id = "ev_opt_a" x = 0.23 y = 0.56 w = 0.54 h = 0.085 text = "Aceptar propuesta" bind = "event_opt_a" style = "bg_button_primary" text_color = "text_dark" on_click = "on_event_choice_a" }
+    button = { id = "ev_opt_b" x = 0.23 y = 0.665 w = 0.54 h = 0.085 text = "Rechazar propuesta" bind = "event_opt_b" style = "bg_button" text_color = "text_primary" on_click = "on_event_choice_b" }
+}

@@ -1,0 +1,26 @@
+# gui/screen_parliament.txt
+# Pantalla dedicada del Sistema de Parlamento (preparada para activarse en próximas versiones).
+
+screen = {
+    id = "parliament"
+    show_globe = no
+
+    panel = { id = "parl_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" }
+    panel = { id = "parl_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.11 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "parl_title" x = 0.06 y = 0.065 w = 0.62 h = 0.05 text = "PARLAMENTO NACIONAL (PRÓXIMAMENTE)" size = 21 color = "text_gold" align = "left" }
+    button = { id = "parl_back" x = 0.78 y = 0.055 w = 0.16 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
+
+    panel = { id = "parl_left" x = 0.06 y = 0.19 w = 0.44 h = 0.71 style = "bg_card" border = "border_bronze" }
+    label = { id = "parl_l_hdr" x = 0.08 y = 0.215 w = 0.40 h = 0.05 text = "COMPOSICIÓN DEL CONGRESO" size = 16 color = "text_gold" align = "left" }
+    label = { id = "parl_leader" x = 0.08 y = 0.28 w = 0.40 h = 0.12 text = "Presidente y Partido" bind = "parl_leader_info" size = 14 color = "text_primary" align = "left" }
+    label = { id = "parl_seats" x = 0.08 y = 0.42 w = 0.40 h = 0.38 text = "Distribución de escaños" bind = "parl_seats_info" size = 14 color = "text_secondary" align = "left" }
+
+    panel = { id = "parl_right" x = 0.53 y = 0.19 w = 0.41 h = 0.71 style = "bg_card" border = "border_gold" }
+    label = { id = "parl_r_hdr" x = 0.55 y = 0.215 w = 0.37 h = 0.05 text = "AGENDA LEGISLATIVA (FUTURA)" size = 16 color = "text_gold" align = "left" }
+    label = { id = "parl_msg" x = 0.55 y = 0.28 w = 0.37 h = 0.14 text = "Las leyes estarán disponibles próximamente." bind = "parl_status_msg" size = 13 color = "text_primary" align = "left" }
+
+    button = { id = "parl_b1" x = 0.55 y = 0.45 w = 0.37 h = 0.10 text = "Reforma del PIB (Próximamente)" style = "bg_button" text_color = "text_secondary" on_click = "on_parl_bill_tax" }
+    button = { id = "parl_b2" x = 0.55 y = 0.58 w = 0.37 h = 0.10 text = "Ley de Defensa (Próximamente)" style = "bg_button" text_color = "text_secondary" on_click = "on_parl_bill_def" }
+    button = { id = "parl_b3" x = 0.55 y = 0.71 w = 0.37 h = 0.10 text = "Estatuto Estatal (Próximamente)" style = "bg_button" text_color = "text_secondary" on_click = "on_parl_bill_fed" }
+}

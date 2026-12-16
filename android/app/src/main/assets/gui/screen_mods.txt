@@ -1,0 +1,20 @@
+# gui/screen_mods.txt
+# Pantalla dedicada de Gestor de Mods (.txt y Lua 5.5 desde almacenamiento del teléfono).
+
+screen = {
+    id = "mods"
+    show_globe = no
+
+    panel = { id = "mod_bg" x = 0.04 y = 0.05 w = 0.92 h = 0.90 style = "bg_panel" border = "border_gold" }
+    panel = { id = "mod_hdr" x = 0.04 y = 0.05 w = 0.92 h = 0.12 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "mod_title" x = 0.07 y = 0.08 w = 0.60 h = 0.06 text = "GESTOR DE MODS (.TXT Y LUA 5.5)" size = 22 color = "text_gold" align = "left" }
+    button = { id = "mod_back" x = 0.77 y = 0.07 w = 0.16 h = 0.08 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_previous" }
+
+    panel = { id = "mod_info_card" x = 0.07 y = 0.21 w = 0.86 h = 0.48 style = "bg_card" border = "border_bronze" }
+    label = { id = "mod_path_lbl" x = 0.09 y = 0.24 w = 0.82 h = 0.08 text = "Carpeta de mods activa en el dispositivo:" size = 15 color = "text_gold" align = "left" }
+    label = { id = "mod_status_lbl" x = 0.09 y = 0.33 w = 0.82 h = 0.30 text = "Sobreescribe cualquier archivo gui/*.txt, common/*.txt o lua/*.lua colocando tus archivos modificados en la carpeta mods/ de la app." bind = "mods_status_text" size = 14 color = "text_primary" align = "left" }
+
+    button = { id = "btn_reload_mods" x = 0.07 y = 0.74 w = 0.42 h = 0.12 text = "RECARGAR MODS EN CALIENTE" style = "bg_button_primary" text_color = "text_dark" on_click = "on_reload_mods" }
+    button = { id = "btn_test_lua"    x = 0.51 y = 0.74 w = 0.42 h = 0.12 text = "VERIFICAR MOTOR LUA 5.5"    style = "bg_button_active" text_color = "text_primary" on_click = "on_verify_lua" }
+}

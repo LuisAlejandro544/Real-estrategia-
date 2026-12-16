@@ -1,0 +1,76 @@
+# .github/workflows/build-apk.yml
+# Pipeline automático para compilar el .apk (32 y 64 bits) sin necesitar PC.
+# Incluye:
+#   1) Pruebas unitarias en Rust (cargo test) con Lua 5.5 y mapa .glb real.
+#   2) Instalación de Android NDK y cargo-ndk para arm64-v8a, armeabi-v7a y x86_64.
+#   3) Compilación del APK Release firmado (listo para teléfono / Uptodown).
+
+name: Compilar APK Territorio Austral
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Rust estable (última versión) y targets Android 32/64 bits
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Ejecutar pruebas unitarias de Rust y Lua 5.5
+        working-directory: rust_core
+        run: cargo test --locked || cargo test
+
+      - name: Instalar Android SDK y NDK r27
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar NDK y CMake vía sdkmanager
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - name: Instalar cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Configurar Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Generar keystore temporal para firma de APK (Uptodown / sideload)
+        working-directory: android
+        run: |
+          mkdir -p keystore
+          if [ ! -f keystore/release.jks ]; then
+            keytool -genkeypair -v \
+              -keystore keystore/release.jks \
+              -alias territorio_key \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "${{ secrets.KEYSTORE_PASSWORD || 'territorio2027' }}" \
+              -keypass "${{ secrets.KEY_PASSWORD || 'territorio2027' }}" \
+              -dname "CN=TerritorioAustral,O=Indie,C=LATAM"
+          fi
+
+      - name: Compilar APK Release (incluye Rust via Gradle preBuild -> buildRustCore)
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+
+      - name: Subir APK listo para descargar e instalar en el teléfono
+        uses: actions/upload-artifact@v4
+        with:
+          name: TerritorioAustral-APK
+          path: android/app/build/outputs/apk/release/*.apk

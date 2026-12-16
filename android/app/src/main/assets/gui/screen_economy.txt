@@ -1,0 +1,31 @@
+# gui/screen_economy.txt
+# Pantalla dedicada de Economía, Tributación e Infraestructura Provincial.
+
+screen = {
+    id = "economy"
+    show_globe = no
+
+    panel = { id = "eco_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" }
+    panel = { id = "eco_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.12 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "eco_title" x = 0.06 y = 0.07 w = 0.60 h = 0.06 text = "MINISTERIO DE ECONOMÍA E INFRAESTRUCTURA" size = 22 color = "text_gold" align = "left" }
+    button = { id = "eco_back" x = 0.78 y = 0.06 w = 0.16 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
+
+    panel = { id = "eco_ledger" x = 0.06 y = 0.20 w = 0.40 h = 0.70 style = "bg_card" border = "border_bronze" }
+    label = { id = "eco_led_hdr" x = 0.08 y = 0.23 w = 0.36 h = 0.05 text = "BALANCE FISCAL" size = 16 color = "text_gold" align = "left" }
+    label = { id = "eco_led_body" x = 0.08 y = 0.30 w = 0.36 h = 0.28 text = "Ingresos por turno: +48 Oro" bind = "economy_summary" size = 14 color = "text_primary" align = "left" }
+    label = { id = "eco_tax_lbl" x = 0.08 y = 0.59 w = 0.36 h = 0.06 text = "Presión Fiscal: Media (100%)" bind = "tax_policy_label" size = 14 color = "text_gold" align = "left" }
+
+    button = { id = "eco_tax_low"  x = 0.08 y = 0.68 w = 0.11 h = 0.09 text = "Baja"  style = "bg_button" text_color = "text_primary" on_click = "on_tax_low" }
+    button = { id = "eco_tax_med"  x = 0.205 y = 0.68 w = 0.11 h = 0.09 text = "Media" style = "bg_button_active" text_color = "text_primary" on_click = "on_tax_med" }
+    button = { id = "eco_tax_high" x = 0.33 y = 0.68 w = 0.11 h = 0.09 text = "Alta"  style = "bg_button" text_color = "text_primary" on_click = "on_tax_high" }
+
+    panel = { id = "eco_build_box" x = 0.49 y = 0.20 w = 0.45 h = 0.70 style = "bg_card" border = "border_gold" }
+    label = { id = "eco_bld_hdr" x = 0.52 y = 0.23 w = 0.39 h = 0.05 text = "CONSTRUIR EN PROVINCIA ACTIVA" size = 16 color = "text_gold" align = "left" }
+    label = { id = "eco_bld_prov" x = 0.52 y = 0.28 w = 0.39 h = 0.05 text = "Objetivo: Capital" bind = "selected_province_summary" size = 13 color = "text_secondary" align = "left" }
+
+    button = { id = "bld_factory"  x = 0.52 y = 0.35 w = 0.39 h = 0.11 text = "Complejo Industrial (260 Oro / +4 Imp.)" style = "bg_button_primary" text_color = "text_dark" on_click = "on_build_factory" }
+    button = { id = "bld_port"     x = 0.52 y = 0.48 w = 0.39 h = 0.11 text = "Puerto Comercial (210 Oro / +3 Imp.)"    style = "bg_button" text_color = "text_primary" on_click = "on_build_port" }
+    button = { id = "bld_fort"     x = 0.52 y = 0.61 w = 0.39 h = 0.11 text = "Bastión Defensivo (240 Oro / +8 Def.)"   style = "bg_button" text_color = "text_primary" on_click = "on_build_fortress" }
+    button = { id = "bld_rail"     x = 0.52 y = 0.74 w = 0.39 h = 0.11 text = "Corredor Ferroviario (190 Oro / +90 Rec.)" style = "bg_button" text_color = "text_primary" on_click = "on_build_railroad" }
+}

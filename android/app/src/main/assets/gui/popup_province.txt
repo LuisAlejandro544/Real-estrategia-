@@ -1,0 +1,20 @@
+# gui/popup_province.txt
+# Popup contextual al tocar cualquiera de los 4,198 estados del mundo en el globo .glb.
+
+popup = {
+    id = "province_info"
+
+    panel = { id = "pp_card" x = 0.55 y = 0.16 w = 0.42 h = 0.62 style = "bg_panel" border = "border_gold" }
+    panel = { id = "pp_hdr"  x = 0.55 y = 0.16 w = 0.42 h = 0.095 style = "bg_header" border = "border_bronze" }
+
+    label = { id = "pp_name" x = 0.57 y = 0.18 w = 0.31 h = 0.05 text = "Estado" bind = "prov_popup_name" size = 16 color = "text_gold" align = "left" }
+    button = { id = "pp_close" x = 0.90 y = 0.17 w = 0.055 h = 0.07 text = "X" style = "bg_button_danger" text_color = "text_primary" on_click = "on_close_popup" }
+
+    label = { id = "pp_owner" x = 0.57 y = 0.275 w = 0.38 h = 0.055 text = "País • Terreno" bind = "prov_popup_owner" size = 13 color = "text_primary" align = "left" }
+    label = { id = "pp_stats" x = 0.57 y = 0.335 w = 0.38 h = 0.13 text = "Población | PIB Estatal" bind = "prov_popup_stats" size = 12 color = "text_secondary" align = "left" }
+
+    button = { id = "pp_btn_move"    x = 0.57 y = 0.475 w = 0.38 h = 0.075 text = "MOVER / ATACAR CON EJÉRCITO" style = "bg_button_primary" text_color = "text_dark" on_click = "on_prov_march" }
+    button = { id = "pp_btn_diplo"   x = 0.57 y = 0.565 w = 0.38 h = 0.075 text = "DIPLOMACIA / ALIANZA CON ESTE PAÍS" style = "bg_button_active" text_color = "text_primary" on_click = "on_diplo_from_province" }
+    button = { id = "pp_btn_recruit" x = 0.57 y = 0.655 w = 0.185 h = 0.075 text = "RECLUTAR" style = "bg_button" text_color = "text_primary" on_click = "on_open_military" }
+    button = { id = "pp_btn_build"   x = 0.765 y = 0.655 w = 0.185 h = 0.075 text = "CONSTRUIR" style = "bg_button" text_color = "text_primary" on_click = "on_open_economy" }
+}

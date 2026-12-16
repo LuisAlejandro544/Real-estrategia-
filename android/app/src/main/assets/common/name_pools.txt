@@ -1,0 +1,23 @@
+# common/name_pools.txt
+# Listas moddeables de nombres, apellidos, partidos políticos y rasgos presidenciales
+# utilizados por lua/world_gen.lua en el Modo "Presidentes y Mundo Aleatorio".
+
+pool = {
+    region = "latam"
+    first_names = { "Mateo" "Valentina" "Sebastián" "Camila" "Alejandro" "Sofía" "Gabriel" "Lucía" "Diego" "Mariana" "Emiliano" "Isabela" "Joaquín" "Renata" "Andrés" "Paula" }
+    last_names = { "Mendoza" "Silva" "Rojas" "Vargas" "Pereira" "Castro" "Morales" "Salazar" "Herrera" "Campos" "Guerrero" "Navarro" "Ríos" "Delgado" "Fuentes" "Córdoba" }
+    parties = { "Frente Austral" "Alianza Republicana" "Partido del Progreso" "Unión Federal" "Movimiento Cívico" "Coalición Andina" }
+}
+
+pool = {
+    region = "world"
+    first_names = { "Marcus" "Elena" "Arthur" "Clara" "Viktor" "Nadia" "Kenji" "Amara" "Lucas" "Hanna" "Tariq" "Mei" }
+    last_names = { "Vance" "Kovacs" "Mercer" "Lindqvist" "Sato" "Okafor" "Moreau" "Weber" "Alvarez" "Chen" "Volkov" "Richter" }
+    parties = { "Coalición Nacional" "Partido Reformista" "Unión Democrática" "Bloque Industrial" "Frente Popular" }
+}
+
+trait = { id = "economist"   label = "Economista (+12% PIB)" }
+trait = { id = "marshal"     label = "Mariscal (+15% Ataque)" }
+trait = { id = "diplomat"    label = "Diplomático (+15 Relación)" }
+trait = { id = "reformer"    label = "Reformista (+8 Estabilidad)" }
+trait = { id = "industrial"  label = "Desarrollista (-15% Coste Fábricas)" }
