@@ -829,7 +829,7 @@ impl Gles3Renderer {
                 1,
                 glow::RGBA,
                 glow::UNSIGNED_BYTE,
-                glow::PixelUnpackData::Slice(Some(&mut pixel)),
+                glow::PixelPackData::Slice(Some(&mut pixel)),
             );
             self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             let id = (pixel[0] as u32) + ((pixel[1] as u32) << 8);
