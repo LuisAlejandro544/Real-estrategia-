@@ -18,10 +18,10 @@ jobs:
 
     steps:
       - name: Descargar repositorio
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Configurar Java JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -35,21 +35,22 @@ jobs:
         working-directory: rust_core
         run: cargo test --locked || cargo test
 
-      - name: Instalar Android SDK y NDK r27
-        uses: android-actions/setup-android@v3
+      - name: Instalar Android SDK, Build Tools 36 y NDK r27
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;36.0.0 ndk;27.2.12479018'
 
-      - name: Instalar NDK y CMake vía sdkmanager
+      - name: Configurar variables de entorno del NDK
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> $GITHUB_ENV
 
       - name: Instalar cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: Configurar Gradle 8.11.1
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
+      - name: Configurar caché y entorno Gradle (Wrapper 9.9.4)
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Generar keystore temporal para firma de APK (Uptodown / sideload)
         working-directory: android
@@ -65,12 +66,14 @@ jobs:
               -dname "CN=TerritorioAustral,O=Indie,C=LATAM"
           fi
 
-      - name: Compilar APK Release (incluye Rust via Gradle preBuild -> buildRustCore)
+      - name: Compilar APK Release con gradlew (incluye Rust via preBuild -> buildRustCore)
         working-directory: android
-        run: gradle assembleRelease --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
 
       - name: Subir APK listo para descargar e instalar en el teléfono
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: TerritorioAustral-APK
           path: android/app/build/outputs/apk/release/*.apk

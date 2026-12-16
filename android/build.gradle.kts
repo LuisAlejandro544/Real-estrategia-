@@ -1,7 +1,6 @@
 // android/build.gradle.kts
-// Archivo raíz de plugins Android y Kotlin para compilar el APK.
+// Archivo raíz de plugins Android para compilar el APK (AGP 9.5.3 incluye soporte nativo de Kotlin).
 
 plugins {
-    id("com.android.application") version "8.7.3" apply false
-    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+    id("com.android.application") version "9.5.3" apply false
 }

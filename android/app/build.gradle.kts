@@ -7,11 +7,8 @@
 //   - x86_64 (64-bit emulador / dispositivos x86)
 // Prepara el .apk firmado listo para instalación directa o publicación en Uptodown.
 
-import java.util.Properties
-
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
@@ -68,10 +65,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs("src/main/jniLibs")
@@ -84,16 +77,19 @@ android {
     }
 }
 
+val rustCoreDir = rootProject.layout.projectDirectory.dir("../rust_core").asFile
+val jniLibsDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
+
 val buildRustCore by tasks.registering(Exec::class) {
     group = "rust"
     description = "Compila rust_core (Rust + Lua 5.5 + OpenGL ES 3.0) para arm64-v8a, armeabi-v7a y x86_64 usando cargo-ndk."
-    workingDir = file("${rootProject.projectDir}/../rust_core")
+    workingDir = rustCoreDir
     commandLine(
         "cargo", "ndk",
         "-t", "arm64-v8a",
         "-t", "armeabi-v7a",
         "-t", "x86_64",
-        "-o", "${projectDir}/src/main/jniLibs",
+        "-o", jniLibsDir.absolutePath,
         "build", "--release"
     )
 }
