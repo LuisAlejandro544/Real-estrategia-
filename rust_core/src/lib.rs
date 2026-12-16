@@ -20,16 +20,43 @@ use std::time::Instant;
 
 use glow::Context as GlowContext;
 
-use crate::game_state::WorldState;
+use crate::game_state::{CountryLabel, WorldState};
 use crate::lua_bridge::{CameraTarget, LuaHost, RenderSettings, SharedEngineState};
-use crate::map_glb::load_world_glb;
+use crate::map_glb::{load_world_glb, LoadedWorldGlb};
 use crate::mod_loader::AssetRegistry;
 use crate::renderer_gles3::Gles3Renderer;
 use crate::ui_layout::UiLayoutState;
 
+const LOADING_TIPS: &[&str] = &[
+    "Toca cualquier estado en el globo 3D para consultar su PIB, población y guarnición.",
+    "La Cordillera de los Andes y las selvas otorgan ventaja defensiva frente a invasiones.",
+    "Al alejar la cámara verás los nombres de los países; al acercarte aparecerán los estados.",
+    "Usa los modos de mapa inferiores para analizar Relieve, Alianzas y mapa de calor del PIB.",
+    "Puedes personalizar pantallas .txt, naciones e IA editando archivos en la carpeta mods/.",
+];
+
+struct ReadyBootPayload {
+    assets: AssetRegistry,
+    world: WorldState,
+    ui: UiLayoutState,
+    glb: LoadedWorldGlb,
+    country_labels: Vec<CountryLabel>,
+}
+
+struct BootProgress {
+    progress: f32,
+    phase: String,
+    result: Option<Result<ReadyBootPayload, String>>,
+}
+
 pub struct EngineApp {
-    shared: Arc<Mutex<SharedEngineState>>,
-    lua: LuaHost,
+    shared: Option<Arc<Mutex<SharedEngineState>>>,
+    lua: Option<LuaHost>,
+    loading_ui: UiLayoutState,
+    boot_progress: Arc<Mutex<BootProgress>>,
+    boot_started_at: Instant,
+    gpu_finalized: bool,
+    boot_error: Option<String>,
     renderer: Gles3Renderer,
     pending_tap: Option<(f32, f32)>,
     last_frame: Instant,
@@ -37,29 +64,106 @@ pub struct EngineApp {
 }
 
 impl EngineApp {
-    pub unsafe fn new(gl: GlowContext, mut assets: AssetRegistry) -> Result<Self, String> {
-        let glb_bytes = assets.read_bytes("models/world_map.glb")?;
+    pub unsafe fn new(gl: GlowContext, assets: AssetRegistry) -> Result<Self, String> {
         let font_bytes = assets.read_bytes("fonts/ui_bold.ttf")?;
-        let glb = load_world_glb(&glb_bytes)?;
-        let world = WorldState::load_from_assets(&assets)?;
-        let ui = UiLayoutState::load_from_assets(&assets)?;
+        let mut loading_ui = UiLayoutState::load_loading_only(&assets);
+        loading_ui
+            .bound_texts
+            .insert("load_phase_text".into(), "Inicializando motor gráfico OpenGL ES 3.0...".into());
+        loading_ui
+            .bound_texts
+            .insert("load_progress_val".into(), "8%".into());
+        loading_ui
+            .bound_texts
+            .insert("load_progress_bar".into(), "0.08".into());
+        loading_ui
+            .bound_texts
+            .insert("load_tip_text".into(), LOADING_TIPS[0].into());
 
-        assets.scan_mods();
-        let shared = Arc::new(Mutex::new(SharedEngineState {
-            assets,
-            world,
-            ui,
-            camera: CameraTarget::default(),
-            settings: RenderSettings::default(),
+        let renderer = unsafe { Gles3Renderer::new_minimal(gl, &font_bytes)? };
+
+        let boot_progress = Arc::new(Mutex::new(BootProgress {
+            progress: 0.08,
+            phase: "Inicializando interfaz y recursos...".to_string(),
+            result: None,
         }));
-        let lua = LuaHost::new(Arc::clone(&shared))?;
-        lua.sync_hud();
 
-        let renderer = unsafe { Gles3Renderer::new(gl, &glb, &font_bytes)? };
+        let worker_prog = Arc::clone(&boot_progress);
+        std::thread::spawn(move || {
+            let mut worker_assets = assets;
+            let update = |p: f32, msg: &str| {
+                if let Ok(mut bp) = worker_prog.lock() {
+                    bp.progress = p;
+                    bp.phase = msg.to_string();
+                }
+            };
+
+            update(0.18, "Escaneando mods e interfaces moddeables (.txt)...");
+            worker_assets.scan_mods();
+            let ui = match UiLayoutState::load_from_assets(&worker_assets) {
+                Ok(u) => u,
+                Err(e) => {
+                    if let Ok(mut bp) = worker_prog.lock() {
+                        bp.result = Some(Err(e));
+                    }
+                    return;
+                }
+            };
+
+            update(0.42, "Cargando 4,198 estados, adyacencias y 235 naciones...");
+            let world = match WorldState::load_from_assets(&worker_assets) {
+                Ok(w) => w,
+                Err(e) => {
+                    if let Ok(mut bp) = worker_prog.lock() {
+                        bp.result = Some(Err(e));
+                    }
+                    return;
+                }
+            };
+            let country_labels = world.compute_country_labels();
+
+            update(0.70, "Decodificando globo 3D y relieve topográfico (.glb)...");
+            let glb_bytes = match worker_assets.read_bytes("models/world_map.glb") {
+                Ok(b) => b,
+                Err(e) => {
+                    if let Ok(mut bp) = worker_prog.lock() {
+                        bp.result = Some(Err(e));
+                    }
+                    return;
+                }
+            };
+            let glb = match load_world_glb(&glb_bytes) {
+                Ok(g) => g,
+                Err(e) => {
+                    if let Ok(mut bp) = worker_prog.lock() {
+                        bp.result = Some(Err(e));
+                    }
+                    return;
+                }
+            };
+
+            update(0.90, "Preparando mallas OpenGL ES 3.0 y máquina Lua 5.5...");
+            if let Ok(mut bp) = worker_prog.lock() {
+                bp.progress = 0.92;
+                bp.phase = "Subiendo mapa 3D a GPU y precalentando fuentes...".to_string();
+                bp.result = Some(Ok(ReadyBootPayload {
+                    assets: worker_assets,
+                    world,
+                    ui,
+                    glb,
+                    country_labels,
+                }));
+            }
+        });
 
         Ok(Self {
-            shared,
-            lua,
+            shared: None,
+            lua: None,
+            loading_ui,
+            boot_progress,
+            boot_started_at: Instant::now(),
+            gpu_finalized: false,
+            boot_error: None,
             renderer,
             pending_tap: None,
             last_frame: Instant::now(),
@@ -72,8 +176,10 @@ impl EngineApp {
     }
 
     pub fn on_drag(&mut self, dx: f32, dy: f32) {
-        let sens = self
-            .shared
+        let Some(shared) = &self.shared else {
+            return;
+        };
+        let sens = shared
             .lock()
             .map(|g| g.settings.touch_sensitivity)
             .unwrap_or(1.0);
@@ -89,23 +195,29 @@ impl EngineApp {
     }
 
     pub fn on_zoom(&mut self, scale_factor: f32) {
+        if self.shared.is_none() {
+            return;
+        }
         if scale_factor > 0.01 {
             self.renderer.cam_dist = (self.renderer.cam_dist / scale_factor).clamp(12.2, 34.0);
         }
     }
 
     pub fn on_tap(&mut self, px: f32, py: f32) {
+        let (Some(shared), Some(lua)) = (&self.shared, &self.lua) else {
+            return;
+        };
         let nx = px / (self.renderer.width as f32).max(1.0);
         let ny = py / (self.renderer.height as f32).max(1.0);
 
         let hit_handler = {
-            let g = self.shared.lock().ok();
+            let g = shared.lock().ok();
             g.and_then(|st| st.ui.hit_test(nx, ny))
         };
 
         if let Some(handler) = hit_handler {
             if !handler.is_empty() {
-                self.lua.call_button_click(&handler);
+                lua.call_button_click(&handler);
             }
             return;
         }
@@ -113,12 +225,15 @@ impl EngineApp {
     }
 
     fn step_realtime_clock(&mut self) {
+        let (Some(shared), Some(lua)) = (&self.shared, &self.lua) else {
+            return;
+        };
         let now = Instant::now();
         let dt = (now - self.last_frame).as_secs_f32().min(0.25);
         self.last_frame = now;
 
         let (running, speed) = {
-            let Ok(g) = self.shared.lock() else { return };
+            let Ok(g) = shared.lock() else { return };
             let in_campaign = g.ui.active_screen == "campaign" && g.ui.active_popup.is_none();
             (in_campaign && !g.world.is_paused, g.world.speed)
         };
@@ -141,7 +256,7 @@ impl EngineApp {
 
         while self.day_accum_secs >= secs_per_day {
             self.day_accum_secs -= secs_per_day;
-            if let Ok(mut g) = self.shared.lock() {
+            if let Ok(mut g) = shared.lock() {
                 advanced_days = true;
                 if g.world.step_day() {
                     triggered_month = true;
@@ -150,26 +265,128 @@ impl EngineApp {
         }
 
         if triggered_month {
-            self.lua.call_month_tick();
+            lua.call_month_tick();
         } else if advanced_days {
-            self.lua.sync_hud();
+            lua.sync_hud();
         }
     }
 
+    fn poll_background_boot(&mut self) -> bool {
+        if self.gpu_finalized && self.shared.is_some() {
+            return true;
+        }
+
+        let elapsed = self.boot_started_at.elapsed().as_secs_f32();
+        let tip_idx = ((elapsed / 2.6) as usize) % LOADING_TIPS.len();
+        self.loading_ui
+            .bound_texts
+            .insert("load_tip_text".into(), LOADING_TIPS[tip_idx].to_string());
+
+        if let Some(err) = &self.boot_error {
+            self.loading_ui
+                .bound_texts
+                .insert("load_phase_text".into(), format!("Error de carga: {err}"));
+            return false;
+        }
+
+        let (prog, phase, ready_res) = {
+            let Ok(mut bp) = self.boot_progress.lock() else {
+                return false;
+            };
+            (bp.progress, bp.phase.clone(), bp.result.take())
+        };
+
+        if let Some(res) = ready_res {
+            match res {
+                Ok(payload) => {
+                    if let Err(e) = unsafe { self.renderer.attach_world_glb(&payload.glb) } {
+                        self.boot_error = Some(e);
+                        return false;
+                    }
+                    unsafe { self.renderer.warmup_font() };
+                    self.renderer.set_country_labels(payload.country_labels);
+
+                    let shared = Arc::new(Mutex::new(SharedEngineState {
+                        assets: payload.assets,
+                        world: payload.world,
+                        ui: payload.ui,
+                        camera: CameraTarget::default(),
+                        settings: RenderSettings::default(),
+                    }));
+                    match LuaHost::new(Arc::clone(&shared)) {
+                        Ok(lua) => {
+                            lua.sync_hud();
+                            self.shared = Some(shared);
+                            self.lua = Some(lua);
+                            self.gpu_finalized = true;
+                            self.last_frame = Instant::now();
+                        }
+                        Err(e) => {
+                            self.boot_error = Some(e);
+                            return false;
+                        }
+                    }
+                }
+                Err(e) => {
+                    log::error!("Error cargando datos en segundo plano: {e}");
+                    self.boot_error = Some(e);
+                    return false;
+                }
+            }
+        }
+
+        let display_prog = if self.gpu_finalized {
+            (0.92 + ((elapsed - 0.55).max(0.0) / 0.35) * 0.08).clamp(0.92, 1.0)
+        } else {
+            prog.clamp(0.05, 0.92)
+        };
+        let pct = (display_prog * 100.0).round() as i32;
+        self.loading_ui
+            .bound_texts
+            .insert("load_phase_text".into(), if self.gpu_finalized {
+                "¡Listo! Entrando a Territorio Austral...".to_string()
+            } else {
+                phase
+            });
+        self.loading_ui
+            .bound_texts
+            .insert("load_progress_val".into(), format!("{pct}%"));
+        self.loading_ui
+            .bound_texts
+            .insert("load_progress_bar".into(), format!("{display_prog:.3}"));
+
+        // Mantener un mínimo breve (0.85s) para mostrar la transición limpia al menú principal
+        self.gpu_finalized && elapsed >= 0.85
+    }
+
     pub unsafe fn render_frame(&mut self) {
+        if !self.poll_background_boot() {
+            unsafe {
+                self.renderer.render_frame(&self.loading_ui, None, false);
+            }
+            return;
+        }
+
         if let Some((px, py)) = self.pending_tap.take() {
             if let Some(prov_id) = unsafe { self.renderer.pick_province_at(px, py) } {
-                if let Ok(mut g) = self.shared.lock() {
-                    g.world.selected_prov_id = Some(prov_id);
+                if let Some(shared) = &self.shared {
+                    if let Ok(mut g) = shared.lock() {
+                        g.world.selected_prov_id = Some(prov_id);
+                    }
                 }
-                self.lua.call_province_selected(prov_id);
+                if let Some(lua) = &self.lua {
+                    lua.call_province_selected(prov_id);
+                }
             }
         }
 
         self.step_realtime_clock();
 
-        let (ui_snapshot, selected_id, show_borders, palette_rgba) = {
-            let mut g = match self.shared.lock() {
+        let (ui_snapshot, selected_id, show_borders, palette_and_labels) = {
+            let Some(shared) = &self.shared else {
+                return;
+            };
+            let mut g = match shared.lock() {
                 Ok(g) => g,
                 Err(_) => return,
             };
@@ -179,9 +396,12 @@ impl EngineApp {
                 self.renderer.cam_dist = g.camera.distance;
                 g.camera.dirty = false;
             }
-            let palette = if g.world.palette_dirty {
+            let palette_and_labels = if g.world.palette_dirty {
                 g.world.palette_dirty = false;
-                Some(g.world.build_gpu_palette_rgba())
+                Some((
+                    g.world.build_gpu_palette_rgba(),
+                    g.world.compute_country_labels(),
+                ))
             } else {
                 None
             };
@@ -189,12 +409,13 @@ impl EngineApp {
                 g.ui.clone(),
                 g.world.selected_prov_id,
                 g.settings.show_borders,
-                palette,
+                palette_and_labels,
             )
         };
 
-        if let Some(rgba) = palette_rgba {
+        if let Some((rgba, labels)) = palette_and_labels {
             unsafe { self.renderer.upload_palette(&rgba) };
+            self.renderer.set_country_labels(labels);
         }
         unsafe {
             self.renderer
@@ -308,6 +529,7 @@ mod android_jni {
         "common/name_pools.txt",
         "gui/theme.txt",
         "gui/manifest.txt",
+        "gui/screen_loading.txt",
         "gui/screen_main_menu.txt",
         "gui/screen_nation_select.txt",
         "gui/screen_campaign.txt",

@@ -1,15 +1,17 @@
 # ROADMAP — Territorio Austral
 
 ## Fase 1 (Completada — Base Jugable v0.1)
-- [x] Mapa mundial 3D `.glb` generado con Blender desde Natural Earth (`4,198` estados en `235` países, detalle `1:10m` en Latinoamérica).
-- [x] Motor nativo en Rust (`1.100+`) con renderizador puro OpenGL ES 3.0 (`#version 300 es`) y picking por FBO.
-- [x] Sistema de interfaz declarativa moddeable en `.txt` y control/eventos en Lua 5.5 (`mlua 0.12`).
+- [x] Mapa mundial 3D `.glb` generado con Blender desde Natural Earth (`4,198` estados en `235` países, detalle `1:10m` en Latinoamérica), con relieve continuo, sombreado topográfico, fronteras jerárquicas y cuadrícula oceánica de 15°.
+- [x] Motor nativo en Rust (Edition 2024) con renderizador puro OpenGL ES 3.0 (`#version 300 es`), picking exacto por FBO y carga segura en Android (`dlopen`/`AAsset_read`).
+- [x] Pantalla de carga asíncrona (`gui/screen_loading.txt`) que procesa estados, adyacencias y `.glb` en un hilo secundario mientras muestra progreso real y consejos.
+- [x] Nombres de países proyectados sobre el globo 3D que aparecen al alejar la cámara, escalan con el zoom y se desvanecen al acercarse a las provincias.
+- [x] Sistema de interfaz declarativa ornamentada en `.txt` (degradados, biseles 3D, marcos dorados, barras `bar`, centro de control en Ajustes) y lógica/eventos en Lua 5.5 (`mlua 0.12`).
 - [x] Simulación en Tiempo Real (Pausa y velocidades `x1` a `x5`).
 - [x] Población civil real por estado y cálculo dinámico de PIB estatal/nacional (+ mapa de calor de PIB).
 - [x] Sistema de creación de Alianzas, pactos comerciales, misiones diplomáticas y llamado a aliados.
 - [x] Modo **Presidentes y Mundo Aleatorio** (`lua/world_gen.lua` + `common/name_pools.txt`).
 - [x] Pantallas preparatorias de **Parlamento** y **Árbol de Investigación Global** (*Próximamente*).
-- [x] Pipeline CI en GitHub Actions para generar `.apk` de 32 y 64 bits.
+- [x] Pipeline CI en GitHub Actions para generar APKs **Debug** separados por arquitectura móvil (`arm64-v8a` y `armeabi-v7a`).
 
 ## Fase 2 — Activación del Parlamento (v0.2)
 - [ ] Votación real de leyes en `lua/parliament.lua` condicionada a los escaños de cada partido.

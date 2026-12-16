@@ -117,6 +117,15 @@ pub struct BuildingDef {
 }
 
 #[derive(Debug, Clone)]
+pub struct CountryLabel {
+    pub iso: String,
+    pub name: String,
+    pub anchor_dir: [f32; 3],
+    pub spread_deg: f32,
+    pub prov_count: usize,
+}
+
+#[derive(Debug, Clone)]
 pub struct WorldState {
     pub provinces: Vec<Province>,
     pub prov_index_by_id: HashMap<u32, usize>,
@@ -805,6 +814,98 @@ impl WorldState {
         }
         rgba
     }
+
+    /// Calcula las anclas geográficas principales de cada país (agrupación metropolitana)
+    /// para dibujar los nombres de países sobre el globo 3D según la distancia de cámara.
+    pub fn compute_country_labels(&self) -> Vec<CountryLabel> {
+        let mut by_iso: HashMap<&str, Vec<[f32; 3]>> = HashMap::new();
+        for p in &self.provinces {
+            let phi = p.lon.to_radians();
+            let theta = p.lat.to_radians();
+            let dir = [
+                theta.cos() * phi.cos(),
+                theta.sin(),
+                -theta.cos() * phi.sin(),
+            ];
+            by_iso.entry(p.owner_iso.as_str()).or_default().push(dir);
+        }
+
+        let cos_22 = 22.0_f32.to_radians().cos();
+        let cos_28 = 28.0_f32.to_radians().cos();
+        let mut labels = Vec::with_capacity(by_iso.len());
+
+        for (iso, dirs) in by_iso {
+            if dirs.is_empty() {
+                continue;
+            }
+            let Some(nation) = self.nations.get(iso) else {
+                continue;
+            };
+
+            let mut best_seed = dirs[0];
+            let mut best_neighbors = 0usize;
+            for &d in &dirs {
+                let mut count = 0usize;
+                for &other in &dirs {
+                    let dot = d[0] * other[0] + d[1] * other[1] + d[2] * other[2];
+                    if dot >= cos_22 {
+                        count += 1;
+                    }
+                }
+                if count > best_neighbors {
+                    best_neighbors = count;
+                    best_seed = d;
+                }
+            }
+
+            let mut sum = [0.0f32; 3];
+            let mut cluster_dirs = Vec::new();
+            for &d in &dirs {
+                let dot = d[0] * best_seed[0] + d[1] * best_seed[1] + d[2] * best_seed[2];
+                if dot >= cos_28 {
+                    sum[0] += d[0];
+                    sum[1] += d[1];
+                    sum[2] += d[2];
+                    cluster_dirs.push(d);
+                }
+            }
+            if cluster_dirs.is_empty() {
+                sum = best_seed;
+                cluster_dirs.push(best_seed);
+            }
+            let len = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2])
+                .sqrt()
+                .max(1e-6);
+            let anchor_dir = [sum[0] / len, sum[1] / len, sum[2] / len];
+
+            let mut max_ang_deg = 0.0f32;
+            for d in cluster_dirs {
+                let dot = (d[0] * anchor_dir[0] + d[1] * anchor_dir[1] + d[2] * anchor_dir[2])
+                    .clamp(-1.0, 1.0);
+                let ang = dot.acos().to_degrees();
+                if ang > max_ang_deg {
+                    max_ang_deg = ang;
+                }
+            }
+            let spread_deg = (max_ang_deg * 1.8 + 1.8).clamp(1.8, 38.0);
+            let display_name = nation.short_name.to_uppercase();
+
+            labels.push(CountryLabel {
+                iso: iso.to_string(),
+                name: display_name,
+                anchor_dir,
+                spread_deg,
+                prov_count: dirs.len(),
+            });
+        }
+
+        labels.sort_by(|a, b| {
+            let sa = a.prov_count * 10 + (a.spread_deg as usize);
+            let sb = b.prov_count * 10 + (b.spread_deg as usize);
+            sb.cmp(&sa).then_with(|| a.iso.cmp(&b.iso))
+        });
+        labels
+    }
 }
 
 /// Genera un color cartográfico HSL equilibrado y determinista por código ISO.
@@ -845,4 +946,28 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> [u8; 3] {
     let g = (hue2rgb(h) * 255.0).round().clamp(0.0, 255.0) as u8;
     let b = (hue2rgb(h - 1.0 / 3.0) * 255.0).round().clamp(0.0, 255.0) as u8;
     [r, g, b]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn computes_valid_metropolitan_country_labels() {
+        let assets_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../android/app/src/main/assets");
+        let mut reg = AssetRegistry::new();
+        reg.load_base_from_dir(assets_dir).unwrap();
+        let world = WorldState::load_from_assets(&reg).unwrap();
+        let labels = world.compute_country_labels();
+
+        assert!(labels.len() > 150, "Debe generar etiquetas para los países del mapa");
+        let bra = labels.iter().find(|l| l.iso == "BRA").expect("BRA debe tener etiqueta");
+        assert_eq!(bra.name, "BRASIL");
+        let norm = (bra.anchor_dir[0].powi(2)
+            + bra.anchor_dir[1].powi(2)
+            + bra.anchor_dir[2].powi(2))
+        .sqrt();
+        assert!((norm - 1.0).abs() < 1e-3, "anchor_dir debe ser unitario");
+    }
 }

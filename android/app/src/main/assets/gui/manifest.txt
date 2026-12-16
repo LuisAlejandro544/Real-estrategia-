@@ -2,6 +2,7 @@
 # Lista modular de pantallas y popups cargados por Rust y controlados desde Lua 5.5.
 
 manifest = {
+    screen = "gui/screen_loading.txt"
     screen = "gui/screen_main_menu.txt"
     screen = "gui/screen_nation_select.txt"
     screen = "gui/screen_campaign.txt"

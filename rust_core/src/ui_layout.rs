@@ -118,23 +118,21 @@ pub struct UiLayoutState {
     pub bound_texts: HashMap<String, String>,
 }
 
-impl UiLayoutState {
-    pub fn load_from_assets(assets: &AssetRegistry) -> Result<Self, String> {
-        let mut theme = UiTheme::default();
-        if let Ok(theme_txt) = assets.read_text("gui/theme.txt") {
-            if let Ok(entries) = parse_txt(&theme_txt) {
-                for e in entries {
-                    if e.key == "theme" {
-                        if let Some(blk) = e.value.as_block() {
-                            for item in blk {
-                                if let Some(list) = item.value.as_list() {
-                                    if list.len() >= 3 {
-                                        let r = list[0].parse::<f32>().unwrap_or(200.0) / 255.0;
-                                        let g = list[1].parse::<f32>().unwrap_or(200.0) / 255.0;
-                                        let b = list[2].parse::<f32>().unwrap_or(200.0) / 255.0;
-                                        let a = list.get(3).and_then(|s| s.parse::<f32>().ok()).unwrap_or(255.0) / 255.0;
-                                        theme.colors.insert(item.key.clone(), [r, g, b, a]);
-                                    }
+fn load_theme(assets: &AssetRegistry) -> UiTheme {
+    let mut theme = UiTheme::default();
+    if let Ok(theme_txt) = assets.read_text("gui/theme.txt") {
+        if let Ok(entries) = parse_txt(&theme_txt) {
+            for e in entries {
+                if e.key == "theme" {
+                    if let Some(blk) = e.value.as_block() {
+                        for item in blk {
+                            if let Some(list) = item.value.as_list() {
+                                if list.len() >= 3 {
+                                    let r = list[0].parse::<f32>().unwrap_or(200.0) / 255.0;
+                                    let g = list[1].parse::<f32>().unwrap_or(200.0) / 255.0;
+                                    let b = list[2].parse::<f32>().unwrap_or(200.0) / 255.0;
+                                    let a = list.get(3).and_then(|s| s.parse::<f32>().ok()).unwrap_or(255.0) / 255.0;
+                                    theme.colors.insert(item.key.clone(), [r, g, b, a]);
                                 }
                             }
                         }
@@ -142,6 +140,39 @@ impl UiLayoutState {
                 }
             }
         }
+    }
+    theme
+}
+
+impl UiLayoutState {
+    /// Carga únicamente el tema y `gui/screen_loading.txt` para mostrar el primer frame al instante.
+    pub fn load_loading_only(assets: &AssetRegistry) -> Self {
+        let theme = load_theme(assets);
+        let mut screens = HashMap::new();
+        if let Ok(loading_txt) = assets.read_text("gui/screen_loading.txt") {
+            if let Ok(parsed) = parse_txt(&loading_txt) {
+                for root in parsed {
+                    if root.key == "screen" {
+                        if let Some(s_blk) = root.value.as_block() {
+                            let scr = parse_screen_block(s_blk);
+                            screens.insert(scr.id.clone(), scr);
+                        }
+                    }
+                }
+            }
+        }
+        Self {
+            theme,
+            screens,
+            popups: HashMap::new(),
+            active_screen: "loading".to_string(),
+            active_popup: None,
+            bound_texts: HashMap::new(),
+        }
+    }
+
+    pub fn load_from_assets(assets: &AssetRegistry) -> Result<Self, String> {
+        let theme = load_theme(assets);
 
         let manifest_txt = assets.read_text("gui/manifest.txt")?;
         let manifest_entries = parse_txt(&manifest_txt)?;
