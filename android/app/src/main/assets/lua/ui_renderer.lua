@@ -64,6 +64,121 @@ local function draw_corner_ornaments(x, y, w, h, arm, thick, col)
     draw.rounded_rect(x + w - off - dot, y + h - off - dot, dot, dot, dot * 0.45, dot_col)
 end
 
+local function draw_helmet_icon(px, py, pw, ph, scale, time_s)
+    -- Insignia cuadrada/redondeada contenedora con fondo empotrado y borde dorado/bronce
+    local box_rad = math.max(4.0, 6.0 * scale)
+    draw.shadow(px + 1.0 * scale, py + 2.0 * scale, pw, ph, box_rad, 4.5 * scale, { 0.0, 0.0, 0.02, 0.42 })
+    draw.rounded_grad(px, py, pw, ph, box_rad, { 0.09, 0.13, 0.19, 0.98 }, { 0.05, 0.08, 0.12, 0.98 })
+    draw.rounded_border(px, py, pw, ph, box_rad, 1.5 * scale, { 0.78, 0.65, 0.28, 0.85 })
+
+    -- Tamaño proporcional cuadrado centrado para que el casco nunca se deforme
+    local s = math.min(pw, ph) * 0.78
+    local cx = px + pw * 0.50
+    local cy = py + ph * 0.53
+
+    -- Halo sutil tras el casco
+    draw.rounded_rect(cx - s * 0.44, cy - s * 0.44, s * 0.88, s * 0.88, s * 0.44, { 0.22, 0.30, 0.22, 0.22 })
+
+    -- Sombra interior debajo del casco
+    draw.rounded_rect(cx - s * 0.41, cy - s * 0.31, s * 0.86, s * 0.56, s * 0.36, { 0.0, 0.0, 0.0, 0.42 })
+
+    -- Cúpula principal del casco de combate (verde oliva acero con degradado)
+    local dome_w = s * 0.76
+    local dome_h = s * 0.54
+    local dome_x = cx - dome_w * 0.50
+    local dome_y = cy - s * 0.37
+    local dome_rad = dome_w * 0.44
+    draw.rounded_grad(
+        dome_x, dome_y, dome_w, dome_h, dome_rad,
+        { 0.39, 0.50, 0.33, 1.0 },
+        { 0.19, 0.27, 0.17, 1.0 }
+    )
+    draw.rounded_border(dome_x, dome_y, dome_w, dome_h, dome_rad, math.max(1.2, 1.3 * scale), { 0.62, 0.72, 0.52, 0.92 })
+
+    -- Brillo metálico en la parte superior izquierda de la cúpula
+    draw.rounded_rect(
+        cx - dome_w * 0.30, dome_y + dome_h * 0.13,
+        dome_w * 0.36, dome_h * 0.14,
+        dome_h * 0.07,
+        { 0.82, 0.90, 0.74, 0.34 }
+    )
+
+    -- Banda táctica horizontal e insignia dorada frontal de Infantería
+    local band_y = dome_y + dome_h * 0.56
+    local band_h = math.max(2.0, s * 0.075)
+    draw.rect(dome_x + dome_w * 0.05, band_y, dome_w * 0.90, band_h, { 0.14, 0.19, 0.13, 0.92 })
+    local pulse = 0.88 + 0.10 * math.sin(time_s * 2.4)
+    local crest_w = s * 0.15
+    local crest_h = s * 0.17
+    draw.rounded_grad(
+        cx - crest_w * 0.5, band_y - crest_h * 0.42,
+        crest_w, crest_h,
+        crest_w * 0.28,
+        { 0.96 * pulse, 0.82 * pulse, 0.34, 1.0 },
+        { 0.72, 0.54, 0.16, 1.0 }
+    )
+
+    -- Visera / ala ensanchada del casco
+    local brim_w = s * 0.92
+    local brim_h = s * 0.155
+    local brim_x = cx - brim_w * 0.50
+    local brim_y = dome_y + dome_h - brim_h * 0.56
+    local brim_rad = brim_h * 0.48
+    draw.rounded_grad(
+        brim_x, brim_y, brim_w, brim_h, brim_rad,
+        { 0.44, 0.55, 0.37, 1.0 },
+        { 0.16, 0.23, 0.15, 1.0 }
+    )
+    draw.rounded_border(brim_x, brim_y, brim_w, brim_h, brim_rad, math.max(1.1, 1.15 * scale), { 0.70, 0.79, 0.58, 0.90 })
+
+    -- Sombra del interior bajo la visera (zona del rostro)
+    draw.rounded_rect(
+        cx - s * 0.30, brim_y + brim_h * 0.74,
+        s * 0.60, s * 0.14,
+        s * 0.05,
+        { 0.04, 0.06, 0.08, 0.88 }
+    )
+
+    -- Correas laterales y hebilla del barboquejo
+    local strap_w = math.max(2.0, s * 0.075)
+    local strap_h = s * 0.20
+    local strap_y = brim_y + brim_h * 0.68
+    local leather = { 0.38, 0.25, 0.14, 0.96 }
+    draw.rounded_rect(cx - s * 0.26, strap_y, strap_w, strap_h, strap_w * 0.4, leather)
+    draw.rounded_rect(cx + s * 0.26 - strap_w, strap_y, strap_w, strap_h, strap_w * 0.4, leather)
+    draw.rounded_rect(cx - s * 0.25, strap_y + strap_h - strap_w * 0.85, s * 0.50, strap_w * 0.85, strap_w * 0.4, leather)
+    draw.rounded_rect(cx - s * 0.07, strap_y + strap_h - strap_w * 1.15, s * 0.14, strap_w * 1.25, strap_w * 0.3, { 0.86, 0.72, 0.30, 1.0 })
+end
+
+local function draw_politic_emblem(px, py, pw, ph, scale, time_s)
+    local s = math.min(pw, ph) * 0.90
+    local cx = px + pw * 0.50
+    local cy = py + ph * 0.50
+    local pulse = 0.86 + 0.14 * math.sin(time_s * 2.2)
+
+    -- Medallón circular exterior con doble aro dorado
+    local r_out = s * 0.48
+    draw.shadow(cx - r_out + 1.0 * scale, cy - r_out + 2.5 * scale, r_out * 2.0, r_out * 2.0, r_out, 5.0 * scale, { 0.0, 0.0, 0.02, 0.50 })
+    draw.rounded_grad(cx - r_out, cy - r_out, r_out * 2.0, r_out * 2.0, r_out, { 0.12, 0.20, 0.30, 1.0 }, { 0.05, 0.09, 0.15, 1.0 })
+    draw.rounded_border(cx - r_out, cy - r_out, r_out * 2.0, r_out * 2.0, r_out, math.max(1.6, 1.8 * scale), { 0.88 * pulse, 0.72 * pulse, 0.26, 0.96 })
+
+    -- Globo oceánico central con paralelos y meridianos dorados
+    local r_gl = s * 0.31
+    draw.rounded_grad(cx - r_gl, cy - r_gl, r_gl * 2.0, r_gl * 2.0, r_gl, { 0.15, 0.36, 0.54, 1.0 }, { 0.07, 0.18, 0.32, 1.0 })
+    -- Continente estilizado verde oliva
+    draw.rounded_rect(cx - r_gl * 0.55, cy - r_gl * 0.58, r_gl * 0.52, r_gl * 0.46, r_gl * 0.20, { 0.28, 0.48, 0.34, 0.92 })
+    draw.rounded_rect(cx + r_gl * 0.08, cy - r_gl * 0.15, r_gl * 0.48, r_gl * 0.55, r_gl * 0.18, { 0.25, 0.44, 0.31, 0.92 })
+    -- Líneas de latitud y meridiano doradas
+    local line_t = math.max(1.2, 1.2 * scale)
+    draw.rect(cx - r_gl * 0.92, cy - line_t * 0.5, r_gl * 1.84, line_t, { 0.90, 0.75, 0.30, 0.55 })
+    draw.rect(cx - line_t * 0.5, cy - r_gl * 0.92, line_t, r_gl * 1.84, { 0.90, 0.75, 0.30, 0.55 })
+    draw.rounded_border(cx - r_gl, cy - r_gl, r_gl * 2.0, r_gl * 2.0, r_gl, math.max(1.2, 1.3 * scale), { 0.88, 0.72, 0.28, 0.90 })
+
+    -- Estrella / remate superior dorado
+    local st = s * 0.14
+    draw.rounded_grad(cx - st * 0.5, cy - r_out - st * 0.18, st, st, st * 0.28, { 0.98 * pulse, 0.84 * pulse, 0.36, 1.0 }, { 0.72, 0.54, 0.18, 1.0 })
+end
+
 local function render_panel(w, vw, vh, scale, time_s)
     local px = w.x * vw
     local py = w.y * vh
@@ -72,6 +187,15 @@ local function render_panel(w, vw, vh, scale, time_s)
     local bg = color_of(w.style)
     local bcol = w.border and color_of(w.border) or nil
     local frame = w.frame or "auto"
+
+    -- 0. Iconos y emblemas vectoriales SDF
+    if frame == "icon_helmet" then
+        draw_helmet_icon(px, py, pw, ph, scale, time_s)
+        return
+    elseif frame == "emblem_politic" then
+        draw_politic_emblem(px, py, pw, ph, scale, time_s)
+        return
+    end
 
     -- 1. Divisores horizontales o verticales
     local is_divider = (frame == "divider") or (ph <= 4.5 * scale and pw > ph * 5.0) or (pw <= 4.5 * scale and ph > pw * 5.0)
@@ -200,13 +324,41 @@ local function render_button(w, vw, vh, scale, time_s)
     draw.text_center(txt, px, py, pw, ph, font_px, tcol)
 end
 
+local function sanitize_loading_text(bind, txt)
+    if not txt or txt == "" then return txt end
+    if bind == "load_tip_text" then
+        if string.find(txt, "mods/", 1, true) or string.find(txt, ".txt", 1, true) then
+            return "Administra tus impuestos y construye fábricas para sostener ejércitos más grandes."
+        end
+    elseif bind == "load_phase_text" then
+        if string.sub(txt, 1, 5) == "Error" then
+            return txt
+        end
+        if string.find(txt, "Territorio Austral", 1, true) then
+            return "¡Listo! Entrando a Politic War..."
+        elseif string.find(txt, "OpenGL", 1, true) and string.find(txt, "Inicializando", 1, true) then
+            return "Preparando el tablero mundial..."
+        elseif string.find(txt, ".txt", 1, true) or string.find(txt, "Escaneando", 1, true) then
+            return "Cargando escenarios y estrategia..."
+        elseif string.find(txt, ".glb", 1, true) or string.find(txt, "Decodificando", 1, true) then
+            return "Cartografiando continentes y fronteras..."
+        elseif string.find(txt, "Lua", 1, true) or string.find(txt, "Subiendo", 1, true) or string.find(txt, "mallas", 1, true) then
+            return "Ultimando órdenes de estado mayor..."
+        end
+    end
+    return txt
+end
+
 local function render_label(w, vw, vh, scale)
     local px = w.x * vw
     local py = w.y * vh
     local pw = w.w * vw
-    local txt = draw.get_bound(w.bind, w.text)
+    local txt = sanitize_loading_text(w.bind, draw.get_bound(w.bind, w.text))
     local tcol = color_of(w.color)
     local font_px = math.floor(math.max(11.0, (w.size or 14.0) * scale) + 0.5)
+    if w.bind == "load_phase_text" and string.sub(txt, 1, 5) == "Error" then
+        font_px = math.max(9, math.floor(font_px * 0.78))
+    end
     draw.text_wrapped(txt, px, py, pw, font_px, tcol, w.align or "left")
 end
 

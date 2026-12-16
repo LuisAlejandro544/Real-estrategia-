@@ -12,8 +12,32 @@ UI.diplo_feedback = "Selecciona o toca un país en el mapa para negociar alianza
 UI.active_event = nil
 UI.random_mode = false
 UI.selected_unit_id = "infantry"
-UI.military_feedback = "Selecciona una unidad y pulsa CONFIRMAR RECLUTAMIENTO."
+UI.recruit_qty = 1
+UI.military_feedback = "Elige la cantidad (1x, 3x o 5x) y pulsa CONFIRMAR RECLUTAMIENTO."
 UI.mods_feedback = "Motor activo: " .. _VERSION .. " integrado en Rust vía mlua."
+
+local DEFAULT_UNITS = {
+    infantry = {
+        id = "infantry",
+        name = "División de Infantería",
+        cost_gold = 140,
+        cost_manpower = 450,
+        attack = 12,
+        defense = 15,
+        speed = 2,
+        andes_bonus = 1.0,
+    },
+}
+
+local function get_infantry_spec()
+    if type(engine.get_units_list) == "function" then
+        local ok, units = pcall(engine.get_units_list)
+        if ok and type(units) == "table" and units.infantry then
+            return units.infantry
+        end
+    end
+    return DEFAULT_UNITS.infantry
+end
 
 local function format_pop(pop)
     if pop >= 1000000 then
@@ -58,39 +82,45 @@ local function refresh_hud()
             player.treasury, format_pop(player.manpower), deploy_target, deploy_note
         ))
 
-        local units = engine.get_units_list()
-        local u = units and units[UI.selected_unit_id]
-        if u then
-            local can_gold = player.treasury >= u.cost_gold
-            local can_mp = player.manpower >= u.cost_manpower
-            local status_txt = (can_gold and can_mp)
-                and "Recursos suficientes para reclutar"
-                or (not can_gold and string.format("Falta Oro (necesitas %d)", u.cost_gold)
-                    or string.format("Falta mano de obra (necesitas %d)", u.cost_manpower))
-            local andes_pct = math.floor((u.andes_bonus - 1.0) * 100 + 0.5)
-            local andes_txt = (andes_pct > 0) and string.format("+%d%% en Cordillera de los Andes", andes_pct)
-                or ((andes_pct < 0) and string.format("%d%% en alta montaña", andes_pct) or "Estándar en todo terreno")
+        local u = get_infantry_spec()
+        local qty = UI.recruit_qty or 1
+        local total_gold = u.cost_gold * qty
+        local total_mp = u.cost_manpower * qty
+        local can_gold = player.treasury >= total_gold
+        local can_mp = player.manpower >= total_mp
+        local status_txt = (can_gold and can_mp)
+            and string.format("Listo para reclutar %dx", qty)
+            or (not can_gold and string.format("Falta Oro (%d req.)", total_gold)
+                or string.format("Faltan reclutas (%d req.)", total_mp))
 
-            engine.set_ui_text("mil_selected_unit_title", "• " .. u.name)
-            engine.set_ui_text("mil_selected_unit_stats", string.format(
-                "Costo: %d Oro  •  %d Reclutas\nAtaque: %d  |  Defensa: %d  |  Vel: %d\nAndes: %s\nEstado: %s",
-                u.cost_gold, u.cost_manpower, u.attack, u.defense, u.speed, andes_txt, status_txt
-            ))
-            engine.set_ui_text("mil_confirm_btn_text", "CONFIRMAR: " .. u.name)
-        end
+        engine.set_ui_text("mil_selected_unit_title", "• " .. u.name)
+        engine.set_ui_text("mil_selected_unit_stats", string.format(
+            "Unitario: %d Oro • %d Rec.\nAtaque: %d | Defensa: %d | Vel: %d\nTerreno: Estándar global\nEstado: %s",
+            u.cost_gold, u.cost_manpower, u.attack, u.defense, u.speed, status_txt
+        ))
+        engine.set_ui_text("mil_confirm_btn_text", string.format("CONFIRMAR: %dx INFANTERÍA", qty))
         engine.set_ui_text("mil_recruit_feedback", UI.military_feedback)
 
-        local unit_buttons = {
-            { key = "infantry",            id = "rec_inf", bind = "btn_unit_infantry",  label = "Infantería • 140 Oro" },
-            { key = "andean_mountaineers", id = "rec_and", bind = "btn_unit_andean",    label = "Cazadores Andinos • 210 Oro" },
-            { key = "artillery",           id = "rec_art", bind = "btn_unit_artillery", label = "Brigada Artillería • 280 Oro" },
-            { key = "armored",             id = "rec_arm", bind = "btn_unit_armored",   label = "Columna Blindada • 390 Oro" },
-        }
-        for _, item in ipairs(unit_buttons) do
-            local is_sel = (UI.selected_unit_id == item.key)
-            engine.set_ui_text("style_" .. item.id, is_sel and "bg_button_active" or "bg_button")
-            engine.set_ui_text(item.bind, is_sel and ("• " .. item.label .. " [ACTIVA]") or item.label)
+        engine.set_ui_text("style_rec_inf", "bg_button_active")
+        engine.set_ui_text("btn_unit_infantry", "• Infantería [ACTIVA]")
+        engine.set_ui_text("mil_infantry_subtitle", string.format(
+            "Infantería regular de línea.\n%d Oro y %d Reclutas por división.",
+            u.cost_gold, u.cost_manpower
+        ))
+
+        for _, q in ipairs({ 1, 3, 5 }) do
+            local active = (qty == q)
+            engine.set_ui_text("style_btn_qty_" .. q, active and "bg_button_active" or "bg_button")
+            engine.set_ui_text("btn_qty_" .. q .. "_text", active and (q .. "x [OK]") or (q .. "x Div."))
         end
+
+        engine.set_ui_text("mil_order_summary", string.format(
+            "Unidad: %s (%dx)\nCosto total: %d Oro | %d Reclutas\nPoder añadido: +%d | Despliegue: %s",
+            u.name, qty, total_gold, total_mp, u.attack * qty, deploy_target
+        ))
+        engine.set_ui_text("mil_hint_text",
+            "1. Revisa la ficha de Infantería y elige 1x, 3x o 5x.\n" ..
+            "2. Pulsa CONFIRMAR a la izquierda para desplegar.")
 
         engine.set_ui_text("economy_summary", string.format(
             "PIB Nacional: %s\nPoblación Civil: %s\nIngresos fiscales/mes: +%d Oro\nMantenimiento: -%d Oro | Neto: +%d Oro",
@@ -159,6 +189,11 @@ local function refresh_hud()
         engine.set_ui_text("mods_badge_count", string.format("%d MODS ACTIVOS", cfg.active_mods))
         engine.set_ui_text("mods_path_only", cfg.mods_dir)
         engine.set_ui_text("mods_feedback_text", UI.mods_feedback)
+        engine.set_ui_text("mods_subfolders_text",
+            "• gui/*.txt — Pantallas, botones, colores y tema\n" ..
+            "• lua/*.lua — Render SDF, eventos, IA y menús\n" ..
+            "• common/*.txt — Naciones, unidades y edificios\n" ..
+            "• data/*.txt — Provincias y adyacencias del mapa")
 
         local files = cfg.mod_files or {}
         if #files == 0 then
@@ -209,10 +244,11 @@ local function close_popup()
 end
 
 function on_province_selected(prov_id)
-    refresh_hud()
     if UI.current_screen == "campaign" and UI.active_popup ~= "event_modal" then
-        open_popup("province_info")
+        UI.active_popup = "province_info"
+        engine.set_popup("province_info")
     end
+    pcall(refresh_hud)
 end
 
 function on_hud_sync()
@@ -360,33 +396,69 @@ handlers.on_event_choice_b = function()
     close_popup()
 end
 
--- Selección previa y confirmación de reclutamiento militar
-local function select_unit(unit_id, label)
-    UI.selected_unit_id = unit_id
-    UI.military_feedback = "Seleccionaste: " .. label .. ". Pulsa CONFIRMAR para reclutar."
+-- Selección previa, cantidad (1x/3x/5x) y confirmación de reclutamiento de Infantería
+handlers.on_select_unit_infantry = function()
+    UI.selected_unit_id = "infantry"
+    UI.military_feedback = string.format(
+        "Infantería seleccionada (%dx). Pulsa CONFIRMAR para desplegar.",
+        UI.recruit_qty or 1
+    )
     refresh_hud()
 end
 
-handlers.on_select_unit_infantry  = function() select_unit("infantry", "Infantería") end
-handlers.on_select_unit_andean    = function() select_unit("andean_mountaineers", "Cazadores Andinos") end
-handlers.on_select_unit_artillery = function() select_unit("artillery", "Brigada Artillería") end
-handlers.on_select_unit_armored   = function() select_unit("armored", "Columna Blindada") end
+local function select_recruit_qty(qty)
+    UI.selected_unit_id = "infantry"
+    UI.recruit_qty = qty
+    UI.military_feedback = string.format(
+        "Orden preparada: %dx División(es) de Infantería. Pulsa CONFIRMAR.",
+        qty
+    )
+    refresh_hud()
+end
+
+handlers.on_select_qty_1 = function() select_recruit_qty(1) end
+handlers.on_select_qty_3 = function() select_recruit_qty(3) end
+handlers.on_select_qty_5 = function() select_recruit_qty(5) end
 
 handlers.on_confirm_recruit = function()
-    local units = engine.get_units_list()
-    local u = units and units[UI.selected_unit_id]
+    local u = get_infantry_spec()
+    local qty = UI.recruit_qty or 1
+    local recruited = 0
+
+    for _ = 1, qty do
+        local before = engine.get_player_summary()
+        local before_divs = before and before.total_divisions or 0
+        local ok = engine.recruit_unit("infantry")
+        local after = engine.get_player_summary()
+        local after_divs = after and after.total_divisions or before_divs
+        if ok == true or (ok == nil and after_divs > before_divs) then
+            recruited = recruited + 1
+        else
+            break
+        end
+    end
+
     local player = engine.get_player_summary()
-    local ok = engine.recruit_unit(UI.selected_unit_id)
-    if ok then
+    if recruited > 0 then
         local prov = engine.get_selected_province()
         local dest = (prov and player and prov.owner_iso == player.iso) and prov.name
             or (player and player.capital_name or "tu capital")
-        UI.military_feedback = string.format("¡Reclutamiento confirmado! %s desplegada en %s.", u and u.name or "Unidad", dest)
+        if recruited == qty then
+            UI.military_feedback = string.format(
+                "¡Reclutamiento confirmado! %dx Infantería desplegada en %s.",
+                recruited, dest
+            )
+        else
+            UI.military_feedback = string.format(
+                "Desplegadas %dx de %dx divisiones en %s (límite de recursos).",
+                recruited, qty, dest
+            )
+        end
     else
-        if u and player and player.treasury < u.cost_gold then
-            UI.military_feedback = string.format("No alcanza el Oro: necesitas %d Oro.", u.cost_gold)
-        elseif u and player and player.manpower < u.cost_manpower then
-            UI.military_feedback = string.format("Falta mano de obra: necesitas %d reclutas.", u.cost_manpower)
+        if player and player.treasury < u.cost_gold then
+            UI.military_feedback = string.format("No alcanza el Oro: necesitas %d Oro por división.", u.cost_gold)
+        elseif player and player.manpower < u.cost_manpower then
+            UI.military_feedback = string.format("Falta mano de obra: necesitas %d reclutas por división.", u.cost_manpower)
         else
             UI.military_feedback = "No se pudo completar el reclutamiento en este momento."
         end
@@ -394,11 +466,14 @@ handlers.on_confirm_recruit = function()
     refresh_hud()
 end
 
--- Compatibilidad con handlers directos previos
-handlers.on_recruit_infantry  = handlers.on_select_unit_infantry
-handlers.on_recruit_andean    = handlers.on_select_unit_andean
-handlers.on_recruit_artillery = handlers.on_select_unit_artillery
-handlers.on_recruit_armored   = handlers.on_select_unit_armored
+-- Compatibilidad con handlers previos
+handlers.on_select_unit_andean    = handlers.on_select_unit_infantry
+handlers.on_select_unit_artillery = handlers.on_select_unit_infantry
+handlers.on_select_unit_armored   = handlers.on_select_unit_infantry
+handlers.on_recruit_infantry      = handlers.on_select_unit_infantry
+handlers.on_recruit_andean        = handlers.on_select_unit_infantry
+handlers.on_recruit_artillery     = handlers.on_select_unit_infantry
+handlers.on_recruit_armored       = handlers.on_select_unit_infantry
 
 handlers.on_build_factory  = function() engine.build_structure("factory"); refresh_hud() end
 handlers.on_build_port     = function() engine.build_structure("trade_port"); refresh_hud() end
@@ -515,9 +590,13 @@ handlers.on_sens_up = function()
     refresh_hud()
 end
 handlers.on_toggle_design_downloads = function()
-    local enabled = engine.toggle_design_downloads()
-    engine.set_ui_text("settings_cam_hint",
-        enabled and "Descarga de nuevos diseños ACEPTADA." or "Descarga de nuevos diseños DENEGADA.")
+    if type(engine.toggle_design_downloads) == "function" then
+        local enabled = engine.toggle_design_downloads()
+        engine.set_ui_text("settings_cam_hint",
+            enabled and "Descarga de nuevos diseños ACEPTADA." or "Descarga de nuevos diseños DENEGADA.")
+    else
+        engine.set_ui_text("settings_cam_hint", "Actualiza el APK para activar descargas OTA de diseños.")
+    end
     refresh_hud()
 end
 

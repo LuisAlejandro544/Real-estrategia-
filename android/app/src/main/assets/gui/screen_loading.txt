@@ -1,6 +1,5 @@
 # gui/screen_loading.txt
-# Pantalla de carga inicial mientras un hilo en segundo plano prepara los 4,198 estados,
-# el mapa 3D world_map.glb y el motor de scripts Lua 5.5.
+# Pantalla de carga principal de Politic War sin tecnicismos y con emblema cartográfico dorado.
 
 screen = {
     id = "loading"
@@ -8,23 +7,24 @@ screen = {
 
     panel = { id = "load_bg" x = 0.00 y = 0.00 w = 1.00 h = 1.00 style = "bg_panel" }
 
-    # Tarjeta central de presentación imperial cartográfica
-    panel = { id = "load_hero" x = 0.10 y = 0.07 w = 0.80 h = 0.39 style = "bg_header" border = "border_gold" frame = "ornate" }
-    label = { id = "load_kicker" x = 0.13 y = 0.105 w = 0.74 h = 0.04 text = "ATLAS GEOPOLÍTICO EN TIEMPO REAL  •  RUST + OPENGL ES 3.0" size = 12 color = "text_gold" align = "center" }
-    panel = { id = "load_div_top" x = 0.24 y = 0.155 w = 0.52 h = 0.004 style = "border_bronze" frame = "divider" }
-    label = { id = "load_title" x = 0.13 y = 0.195 w = 0.74 h = 0.10 text = "TERRITORIO AUSTRAL" size = 30 color = "text_gold" align = "center" }
-    label = { id = "load_sub" x = 0.14 y = 0.320 w = 0.72 h = 0.05 text = "4,198 Estados Reales  •  235 Naciones  •  Motor Moddeable .TXT / Lua 5.5" size = 13 color = "text_primary" align = "center" }
-    panel = { id = "load_div_bot" x = 0.30 y = 0.402 w = 0.40 h = 0.004 style = "accent_gold" frame = "divider" }
+    # Tarjeta central de presentación de Politic War
+    panel = { id = "load_hero" x = 0.10 y = 0.06 w = 0.80 h = 0.40 style = "bg_header" border = "border_gold" frame = "ornate" }
+    panel = { id = "load_emblem" x = 0.455 y = 0.085 w = 0.090 h = 0.115 style = "bg_badge" border = "border_gold" frame = "emblem_politic" }
+    label = { id = "load_kicker" x = 0.14 y = 0.210 w = 0.72 h = 0.035 text = "ESTRATEGIA GEOPOLÍTICA MUNDIAL" size = 11.5 color = "text_gold" align = "center" }
+    panel = { id = "load_div_top" x = 0.28 y = 0.252 w = 0.44 h = 0.003 style = "border_bronze" frame = "divider" }
+    label = { id = "load_title" x = 0.13 y = 0.268 w = 0.74 h = 0.095 text = "POLITIC WAR" size = 32 color = "text_gold" align = "center" }
+    label = { id = "load_sub" x = 0.14 y = 0.376 w = 0.72 h = 0.045 text = "4,198 Estados Reales  •  235 Naciones  •  Diplomacia y Guerra" size = 13 color = "text_primary" align = "center" }
+    panel = { id = "load_div_bot" x = 0.34 y = 0.432 w = 0.32 h = 0.003 style = "accent_gold" frame = "divider" }
 
-    # Crónica / Consejo estratégico rotativo mientras se cargan los datos
-    panel = { id = "load_tip_box" x = 0.13 y = 0.495 w = 0.74 h = 0.155 style = "bg_inset" border = "border_bronze" frame = "inset" }
-    label = { id = "load_tip_hdr" x = 0.16 y = 0.514 w = 0.68 h = 0.035 text = "CRÓNICA Y CONSEJO ESTRATÉGICO" size = 11 color = "text_gold" align = "center" }
-    label = { id = "load_tip_txt" x = 0.16 y = 0.558 w = 0.68 h = 0.075 text = "Toca cualquier estado en el globo 3D para consultar su PIB, población y guarnición." bind = "load_tip_text" size = 13 color = "text_primary" align = "center" }
+    # Crónica / Consejo estratégico rotativo mientras inicia la partida
+    panel = { id = "load_tip_box" x = 0.13 y = 0.490 w = 0.74 h = 0.158 style = "bg_inset" border = "border_bronze" frame = "inset" }
+    label = { id = "load_tip_hdr" x = 0.16 y = 0.508 w = 0.68 h = 0.032 text = "CONSEJO DE ESTADO MAYOR" size = 11 color = "text_gold" align = "center" }
+    label = { id = "load_tip_txt" x = 0.16 y = 0.550 w = 0.68 h = 0.080 text = "Toca cualquier estado en el mapa para consultar su economía, población y guarnición." bind = "load_tip_text" size = 13 color = "text_primary" align = "center" }
 
-    # Bahía inferior de progreso real en segundo plano
-    panel = { id = "load_prog_card" x = 0.10 y = 0.685 w = 0.80 h = 0.24 style = "bg_card" border = "border_gold" frame = "ornate" }
-    label = { id = "load_phase" x = 0.13 y = 0.714 w = 0.58 h = 0.045 text = "Preparando motor gráfico OpenGL ES 3.0..." bind = "load_phase_text" size = 13 color = "text_primary" align = "left" }
-    label = { id = "load_pct" x = 0.72 y = 0.710 w = 0.15 h = 0.045 text = "5%" bind = "load_progress_val" size = 16 color = "text_gold" align = "right" }
-    bar = { id = "load_bar" x = 0.13 y = 0.782 w = 0.74 h = 0.052 value = 0.05 bind = "load_progress_bar" style = "bg_inset" fill_style = "accent_gold" border = "border_bronze" }
-    label = { id = "load_footer" x = 0.13 y = 0.862 w = 0.74 h = 0.035 text = "CARGA ASÍNCRONA EN HILO SECUNDARIO  •  PRECALENTAMIENTO DE ATLAS Y MALLA 3D" size = 11 color = "text_secondary" align = "center" }
+    # Barra de progreso inferior limpia y espaciada
+    panel = { id = "load_prog_card" x = 0.10 y = 0.678 w = 0.80 h = 0.255 style = "bg_card" border = "border_gold" frame = "ornate" }
+    label = { id = "load_phase" x = 0.13 y = 0.706 w = 0.60 h = 0.060 text = "Preparando el mapa mundial..." bind = "load_phase_text" size = 13 color = "text_primary" align = "left" }
+    label = { id = "load_pct" x = 0.74 y = 0.702 w = 0.13 h = 0.050 text = "8%" bind = "load_progress_val" size = 17 color = "text_gold" align = "right" }
+    bar = { id = "load_bar" x = 0.13 y = 0.785 w = 0.74 h = 0.050 value = 0.08 bind = "load_progress_bar" style = "bg_inset" fill_style = "accent_gold" border = "border_bronze" }
+    label = { id = "load_footer" x = 0.13 y = 0.864 w = 0.74 h = 0.035 text = "PREPARANDO EL ESCENARIO GEOPOLÍTICO GLOBAL" size = 11 color = "text_secondary" align = "center" }
 }

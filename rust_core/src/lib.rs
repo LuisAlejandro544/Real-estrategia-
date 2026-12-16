@@ -30,11 +30,11 @@ use crate::ui_layout::UiLayoutState;
 use crate::ui_lua::UiLuaRenderer;
 
 const LOADING_TIPS: &[&str] = &[
-    "Toca cualquier estado en el globo 3D para consultar su PIB, población y guarnición.",
+    "Toca cualquier estado en el mapa para consultar su economía, población y guarnición.",
     "La Cordillera de los Andes y las selvas otorgan ventaja defensiva frente a invasiones.",
     "Al alejar la cámara verás los nombres de los países; al acercarte aparecerán los estados.",
-    "Usa los modos de mapa inferiores para analizar Relieve, Alianzas y mapa de calor del PIB.",
-    "Puedes personalizar pantallas .txt, naciones e IA editando archivos en la carpeta mods/.",
+    "Usa los modos de mapa inferiores para analizar Relieve, Alianzas y riqueza nacional.",
+    "Administra tus impuestos y construye fábricas para sostener ejércitos más grandes.",
 ];
 
 struct ReadyBootPayload {
@@ -79,7 +79,7 @@ impl EngineApp {
         let mut loading_ui = UiLayoutState::load_loading_only(&assets);
         loading_ui
             .bound_texts
-            .insert("load_phase_text".into(), "Inicializando motor gráfico OpenGL ES 3.0...".into());
+            .insert("load_phase_text".into(), "Preparando el tablero mundial...".into());
         loading_ui
             .bound_texts
             .insert("load_progress_val".into(), "8%".into());
@@ -97,7 +97,7 @@ impl EngineApp {
 
         let boot_progress = Arc::new(Mutex::new(BootProgress {
             progress: 0.08,
-            phase: "Inicializando interfaz y recursos...".to_string(),
+            phase: "Preparando mapas y diplomacia...".to_string(),
             result: None,
         }));
 
@@ -111,7 +111,7 @@ impl EngineApp {
                 }
             };
 
-            update(0.18, "Escaneando mods e interfaces moddeables (.txt)...");
+            update(0.18, "Organizando naciones y alianzas...");
             worker_assets.scan_mods();
             let ui = match UiLayoutState::load_from_assets(&worker_assets) {
                 Ok(u) => u,
@@ -123,7 +123,7 @@ impl EngineApp {
                 }
             };
 
-            update(0.42, "Cargando 4,198 estados, adyacencias y 235 naciones...");
+            update(0.42, "Desplegando 4,198 estados y 235 naciones...");
             let world = match WorldState::load_from_assets(&worker_assets) {
                 Ok(w) => w,
                 Err(e) => {
@@ -135,7 +135,7 @@ impl EngineApp {
             };
             let country_labels = world.compute_country_labels();
 
-            update(0.70, "Decodificando globo 3D y relieve topográfico (.glb)...");
+            update(0.70, "Cartografiando continentes y fronteras...");
             let glb_bytes = match worker_assets.read_bytes("models/world_map.glb") {
                 Ok(b) => b,
                 Err(e) => {
@@ -155,10 +155,10 @@ impl EngineApp {
                 }
             };
 
-            update(0.90, "Preparando mallas OpenGL ES 3.0 y máquina Lua 5.5...");
+            update(0.90, "Estableciendo cuarteles generales...");
             if let Ok(mut bp) = worker_prog.lock() {
                 bp.progress = 0.92;
-                bp.phase = "Subiendo mapa 3D a GPU y precalentando fuentes...".to_string();
+                bp.phase = "Ultimando órdenes de estado mayor...".to_string();
                 bp.result = Some(Ok(ReadyBootPayload {
                     assets: worker_assets,
                     world,
@@ -412,7 +412,7 @@ impl EngineApp {
         self.loading_ui
             .bound_texts
             .insert("load_phase_text".into(), if self.gpu_finalized {
-                "¡Listo! Entrando a Territorio Austral...".to_string()
+                "¡Listo! Entrando a Politic War...".to_string()
             } else {
                 phase
             });

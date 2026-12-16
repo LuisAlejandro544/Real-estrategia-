@@ -86,8 +86,7 @@ function run_ai_minor_month()
                     engine.ai_build_capital(n.iso, "factory")
                 end
             elseif n.treasury > 340 and n.divisions < 6 then
-                local unit_type = (n.personality == "andean_fortress") and "andean_mountaineers" or "infantry"
-                engine.ai_recruit_capital(n.iso, unit_type)
+                engine.ai_recruit_capital(n.iso, "infantry")
             end
         else
             -- Delegar pathfinding A* sobre 4,198 estados y frentes de batalla a Rust

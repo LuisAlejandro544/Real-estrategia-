@@ -973,13 +973,32 @@ mod tests {
             );
         }
 
-        // Probar flujo de selección y confirmación de reclutamiento militar
+        // Probar apertura de popup contextual al seleccionar un estado y paso a reclutamiento
+        host.call_button_click("on_back_campaign");
+        assert_eq!(shared.lock().unwrap().ui.active_screen, "campaign");
+        let cap_id = shared
+            .lock()
+            .unwrap()
+            .world
+            .nations
+            .get("COL")
+            .and_then(|n| n.capital_prov_id)
+            .unwrap();
+        shared.lock().unwrap().world.selected_prov_id = Some(cap_id);
+        host.call_province_selected(cap_id);
+        assert_eq!(
+            shared.lock().unwrap().ui.active_popup.as_deref(),
+            Some("province_info")
+        );
+
+        // Probar flujo de selección, cantidad (3x) y confirmación de reclutamiento de Infantería
         host.call_button_click("on_open_military");
         assert_eq!(shared.lock().unwrap().ui.active_screen, "military");
         let divs_before = shared.lock().unwrap().world.nation_divisions("COL");
-        host.call_button_click("on_select_unit_andean");
+        host.call_button_click("on_select_unit_infantry");
+        host.call_button_click("on_select_qty_3");
         assert_eq!(shared.lock().unwrap().world.nation_divisions("COL"), divs_before);
         host.call_button_click("on_confirm_recruit");
-        assert_eq!(shared.lock().unwrap().world.nation_divisions("COL"), divs_before + 1);
+        assert_eq!(shared.lock().unwrap().world.nation_divisions("COL"), divs_before + 3);
     }
 }

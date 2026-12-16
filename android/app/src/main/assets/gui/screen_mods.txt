@@ -26,7 +26,7 @@ screen = {
 
     panel = { id = "mod_struct_box" x = 0.07 y = 0.430 w = 0.45 h = 0.275 style = "bg_inset" border = "border_subtle" frame = "inset" }
     label = { id = "mod_struct_hdr" x = 0.085 y = 0.442 w = 0.42 h = 0.032 text = "SUBCARPETAS COMPATIBLES" size = 11 color = "text_gold" align = "left" }
-    label = { id = "mod_struct_body" x = 0.085 y = 0.478 w = 0.42 h = 0.215 text = "• gui/*.txt — Pantallas, botones, colores y tema\n• lua/*.lua — Render SDF, eventos, IA y menús\n• common/*.txt — Naciones, unidades y edificios\n• data/*.txt — Provincias y adyacencias del mapa" size = 11.5 color = "text_secondary" align = "left" }
+    label = { id = "mod_struct_body" x = 0.085 y = 0.478 w = 0.42 h = 0.215 text = "Subcarpetas compatibles: gui, lua, common y data" bind = "mods_subfolders_text" size = 11.5 color = "text_secondary" align = "left" }
 
     panel = { id = "mod_status_box" x = 0.07 y = 0.720 w = 0.45 h = 0.182 style = "bg_inset" border = "border_subtle" frame = "inset" }
     label = { id = "mod_status_hdr" x = 0.085 y = 0.732 w = 0.42 h = 0.032 text = "ESTADO DEL MOTOR Y RECARGA" size = 11 color = "text_gold" align = "left" }

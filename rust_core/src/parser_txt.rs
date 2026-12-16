@@ -122,8 +122,16 @@ fn tokenize(input: &str) -> Vec<Token> {
             while i < chars.len() && chars[i] != '"' {
                 if chars[i] == '\\' && i + 1 < chars.len() {
                     i += 1;
+                    let escaped = match chars[i] {
+                        'n' => '\n',
+                        't' => '\t',
+                        'r' => '\r',
+                        other => other,
+                    };
+                    s.push(escaped);
+                } else {
+                    s.push(chars[i]);
                 }
-                s.push(chars[i]);
                 i += 1;
             }
             if i < chars.len() && chars[i] == '"' {
@@ -248,5 +256,13 @@ mod tests {
         assert_eq!(block_str(btn, "text"), Some("SIG. TURNO"));
         let col = block_get(btn, "color").unwrap().as_list().unwrap();
         assert_eq!(col, &["176", "132", "42", "255"]);
+    }
+
+    #[test]
+    fn unescapes_newlines_in_quoted_strings() {
+        let sample = r#"label = { text = "Línea 1\nLínea 2" }"#;
+        let root = parse_txt(sample).unwrap();
+        let blk = root[0].value.as_block().unwrap();
+        assert_eq!(block_str(blk, "text"), Some("Línea 1\nLínea 2"));
     }
 }

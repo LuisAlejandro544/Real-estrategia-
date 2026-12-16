@@ -8,9 +8,9 @@ screen = {
     panel = { id = "menu_hero_card" x = 0.05 y = 0.10 w = 0.45 h = 0.80 style = "bg_panel" border = "border_gold" }
     panel = { id = "menu_header_band" x = 0.05 y = 0.10 w = 0.45 h = 0.14 style = "bg_header" border = "border_bronze" }
 
-    label = { id = "title_game" x = 0.07 y = 0.13 w = 0.41 h = 0.06 text = "TERRITORIO AUSTRAL" size = 25 color = "text_gold" align = "left" }
-    label = { id = "subtitle_game" x = 0.07 y = 0.185 w = 0.41 h = 0.04 text = "Tiempo Real • Globo 3D OpenGL ES 3.0" size = 13 color = "text_secondary" align = "left" }
-    label = { id = "menu_desc" x = 0.07 y = 0.255 w = 0.41 h = 0.10 text = "4,198 estados reales, población, PIB, alianzas, modo de presidentes aleatorios y mods .txt / Lua 5.5." size = 12 color = "text_primary" align = "left" }
+    label = { id = "title_game" x = 0.07 y = 0.13 w = 0.41 h = 0.06 text = "POLITIC WAR" size = 26 color = "text_gold" align = "left" }
+    label = { id = "subtitle_game" x = 0.07 y = 0.185 w = 0.41 h = 0.04 text = "Estrategia Geopolítica Mundial" size = 13 color = "text_secondary" align = "left" }
+    label = { id = "menu_desc" x = 0.07 y = 0.255 w = 0.41 h = 0.10 text = "Dirige tu nación en tiempo real entre 4,198 estados reales, negocia alianzas y domina el tablero mundial." size = 12 color = "text_primary" align = "left" }
 
     button = { id = "btn_new_campaign" x = 0.07 y = 0.37 w = 0.41 h = 0.085 text = "NUEVA CAMPAÑA GLOBAL" style = "bg_button_primary" text_color = "text_dark" on_click = "on_open_nation_select" }
     button = { id = "btn_quick_random" x = 0.07 y = 0.475 w = 0.41 h = 0.08 text = "MODO PRESIDENTES ALEATORIOS" style = "bg_button_active" text_color = "text_primary" on_click = "on_quick_start_random" }
