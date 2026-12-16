@@ -11,6 +11,9 @@ UI.diplo_target_iso = "ARG"
 UI.diplo_feedback = "Selecciona o toca un país en el mapa para negociar alianzas y tratados."
 UI.active_event = nil
 UI.random_mode = false
+UI.selected_unit_id = "infantry"
+UI.military_feedback = "Selecciona una unidad y pulsa CONFIRMAR RECLUTAMIENTO."
+UI.mods_feedback = "Motor activo: " .. _VERSION .. " integrado en Rust vía mlua."
 
 local function format_pop(pop)
     if pop >= 1000000 then
@@ -41,10 +44,54 @@ local function refresh_hud()
         engine.set_ui_text("hud_clock_date", string.format("%s • %s", player.date_label, speed_txt))
         engine.set_ui_text("btn_pause_label", player.is_paused and "REANUDAR" or "PAUSA")
 
+        local prov = engine.get_selected_province()
+        local deploy_target = player.capital_name or "Capital"
+        local deploy_note = " (Capital)"
+        if prov and prov.owner_iso == player.iso then
+            deploy_target = prov.name
+            deploy_note = " (Estado seleccionado)"
+        end
+
         engine.set_ui_text("military_summary", string.format(
-            "Presidente: %s (%s)\nDivisiones: %d | Poder total: %d\nMano de obra: %s",
-            player.president_name, player.trait_label, player.total_divisions, player.total_power, format_pop(player.manpower)
+            "Líder: %s\nRasgo: %s\nDivisiones: %d | Poder total: %d\nTesoro: %d Oro | Reclutas: %s\nDespliegue: %s%s",
+            player.president_name, player.trait_label, player.total_divisions, player.total_power,
+            player.treasury, format_pop(player.manpower), deploy_target, deploy_note
         ))
+
+        local units = engine.get_units_list()
+        local u = units and units[UI.selected_unit_id]
+        if u then
+            local can_gold = player.treasury >= u.cost_gold
+            local can_mp = player.manpower >= u.cost_manpower
+            local status_txt = (can_gold and can_mp)
+                and "Recursos suficientes para reclutar"
+                or (not can_gold and string.format("Falta Oro (necesitas %d)", u.cost_gold)
+                    or string.format("Falta mano de obra (necesitas %d)", u.cost_manpower))
+            local andes_pct = math.floor((u.andes_bonus - 1.0) * 100 + 0.5)
+            local andes_txt = (andes_pct > 0) and string.format("+%d%% en Cordillera de los Andes", andes_pct)
+                or ((andes_pct < 0) and string.format("%d%% en alta montaña", andes_pct) or "Estándar en todo terreno")
+
+            engine.set_ui_text("mil_selected_unit_title", "• " .. u.name)
+            engine.set_ui_text("mil_selected_unit_stats", string.format(
+                "Costo: %d Oro  •  %d Reclutas\nAtaque: %d  |  Defensa: %d  |  Vel: %d\nAndes: %s\nEstado: %s",
+                u.cost_gold, u.cost_manpower, u.attack, u.defense, u.speed, andes_txt, status_txt
+            ))
+            engine.set_ui_text("mil_confirm_btn_text", "CONFIRMAR: " .. u.name)
+        end
+        engine.set_ui_text("mil_recruit_feedback", UI.military_feedback)
+
+        local unit_buttons = {
+            { key = "infantry",            id = "rec_inf", bind = "btn_unit_infantry",  label = "Infantería • 140 Oro" },
+            { key = "andean_mountaineers", id = "rec_and", bind = "btn_unit_andean",    label = "Cazadores Andinos • 210 Oro" },
+            { key = "artillery",           id = "rec_art", bind = "btn_unit_artillery", label = "Brigada Artillería • 280 Oro" },
+            { key = "armored",             id = "rec_arm", bind = "btn_unit_armored",   label = "Columna Blindada • 390 Oro" },
+        }
+        for _, item in ipairs(unit_buttons) do
+            local is_sel = (UI.selected_unit_id == item.key)
+            engine.set_ui_text("style_" .. item.id, is_sel and "bg_button_active" or "bg_button")
+            engine.set_ui_text(item.bind, is_sel and ("• " .. item.label .. " [ACTIVA]") or item.label)
+        end
+
         engine.set_ui_text("economy_summary", string.format(
             "PIB Nacional: %s\nPoblación Civil: %s\nIngresos fiscales/mes: +%d Oro\nMantenimiento: -%d Oro | Neto: +%d Oro",
             format_gdp(player.gdp_md), format_pop(player.population), player.gross_income, player.army_upkeep, player.net_income
@@ -104,12 +151,32 @@ local function refresh_hud()
         ))
         engine.set_ui_text("settings_design_dl_btn",
             cfg.design_downloads_enabled and "DISEÑOS: ACEPTADOS" or "DISEÑOS: DENEGADOS")
+        engine.set_ui_text("style_btn_tog_design_dl",
+            cfg.design_downloads_enabled and "bg_button_active" or "bg_button_danger")
         engine.set_ui_text("settings_design_dl_status",
             "Estado: " .. (cfg.design_download_status or "Listo"))
-        engine.set_ui_text("mods_status_text", string.format(
-            "Carpeta de mods: %s\nArchivos moddeados activos: %d\nMotor de scripts: %s",
-            cfg.mods_dir, cfg.active_mods, _VERSION
-        ))
+
+        engine.set_ui_text("mods_badge_count", string.format("%d MODS ACTIVOS", cfg.active_mods))
+        engine.set_ui_text("mods_path_only", cfg.mods_dir)
+        engine.set_ui_text("mods_feedback_text", UI.mods_feedback)
+
+        local files = cfg.mod_files or {}
+        if #files == 0 then
+            engine.set_ui_text("mods_file_list",
+                "No hay archivos personalizados en mods/.\n\n" ..
+                "El juego usa los archivos base del APK.\n" ..
+                "Si descargas diseños desde Ajustes o copias .txt / .lua en esta carpeta, aparecerán listados aquí.")
+        else
+            local lines = {}
+            local max_show = math.min(#files, 10)
+            for i = 1, max_show do
+                lines[#lines + 1] = "• " .. files[i]
+            end
+            if #files > max_show then
+                lines[#lines + 1] = string.format("... y %d archivos más", #files - max_show)
+            end
+            engine.set_ui_text("mods_file_list", table.concat(lines, "\n"))
+        end
     end
 
     if type(sync_parliament_ui) == "function" then
@@ -293,11 +360,45 @@ handlers.on_event_choice_b = function()
     close_popup()
 end
 
--- Reclutamiento y construcción
-handlers.on_recruit_infantry  = function() engine.recruit_unit("infantry"); refresh_hud() end
-handlers.on_recruit_andean    = function() engine.recruit_unit("andean_mountaineers"); refresh_hud() end
-handlers.on_recruit_artillery = function() engine.recruit_unit("artillery"); refresh_hud() end
-handlers.on_recruit_armored   = function() engine.recruit_unit("armored"); refresh_hud() end
+-- Selección previa y confirmación de reclutamiento militar
+local function select_unit(unit_id, label)
+    UI.selected_unit_id = unit_id
+    UI.military_feedback = "Seleccionaste: " .. label .. ". Pulsa CONFIRMAR para reclutar."
+    refresh_hud()
+end
+
+handlers.on_select_unit_infantry  = function() select_unit("infantry", "Infantería") end
+handlers.on_select_unit_andean    = function() select_unit("andean_mountaineers", "Cazadores Andinos") end
+handlers.on_select_unit_artillery = function() select_unit("artillery", "Brigada Artillería") end
+handlers.on_select_unit_armored   = function() select_unit("armored", "Columna Blindada") end
+
+handlers.on_confirm_recruit = function()
+    local units = engine.get_units_list()
+    local u = units and units[UI.selected_unit_id]
+    local player = engine.get_player_summary()
+    local ok = engine.recruit_unit(UI.selected_unit_id)
+    if ok then
+        local prov = engine.get_selected_province()
+        local dest = (prov and player and prov.owner_iso == player.iso) and prov.name
+            or (player and player.capital_name or "tu capital")
+        UI.military_feedback = string.format("¡Reclutamiento confirmado! %s desplegada en %s.", u and u.name or "Unidad", dest)
+    else
+        if u and player and player.treasury < u.cost_gold then
+            UI.military_feedback = string.format("No alcanza el Oro: necesitas %d Oro.", u.cost_gold)
+        elseif u and player and player.manpower < u.cost_manpower then
+            UI.military_feedback = string.format("Falta mano de obra: necesitas %d reclutas.", u.cost_manpower)
+        else
+            UI.military_feedback = "No se pudo completar el reclutamiento en este momento."
+        end
+    end
+    refresh_hud()
+end
+
+-- Compatibilidad con handlers directos previos
+handlers.on_recruit_infantry  = handlers.on_select_unit_infantry
+handlers.on_recruit_andean    = handlers.on_select_unit_andean
+handlers.on_recruit_artillery = handlers.on_select_unit_artillery
+handlers.on_recruit_armored   = handlers.on_select_unit_armored
 
 handlers.on_build_factory  = function() engine.build_structure("factory"); refresh_hud() end
 handlers.on_build_port     = function() engine.build_structure("trade_port"); refresh_hud() end
@@ -368,11 +469,13 @@ handlers.on_res_branch_dip  = function() if type(on_select_research_branch) == "
 -- Mods y ajustes
 handlers.on_reload_mods = function()
     local count = engine.reload_mods()
-    engine.set_ui_text("mods_status_text", string.format("Mods recargados en caliente. Archivos activos: %d", count))
+    UI.mods_feedback = string.format("Mods recargados en caliente correctamente (%d archivos activos).", count)
+    refresh_hud()
 end
 
 handlers.on_verify_lua = function()
-    engine.set_ui_text("mods_status_text", "Motor Lua activo: " .. _VERSION .. " integrado en Rust vía mlua.")
+    UI.mods_feedback = string.format("Prueba correcta: %s activo en Rust (mlua) con recarga SDF.", _VERSION)
+    refresh_hud()
 end
 
 handlers.on_toggle_borders = function()

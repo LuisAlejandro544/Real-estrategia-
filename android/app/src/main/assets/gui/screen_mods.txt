@@ -1,20 +1,45 @@
 # gui/screen_mods.txt
-# Pantalla dedicada de Gestor de Mods (.txt y Lua 5.5 desde almacenamiento del teléfono).
+# Pantalla dedicada y estructurada del Gestor de Mods (.txt y Lua 5.5 en el teléfono).
 
 screen = {
     id = "mods"
     show_globe = no
 
-    panel = { id = "mod_bg" x = 0.04 y = 0.05 w = 0.92 h = 0.90 style = "bg_panel" border = "border_gold" }
-    panel = { id = "mod_hdr" x = 0.04 y = 0.05 w = 0.92 h = 0.12 style = "bg_header" border = "border_bronze" }
+    panel = { id = "mod_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" frame = "ornate" }
+    panel = { id = "mod_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.13 style = "bg_header" border = "border_gold" }
 
-    label = { id = "mod_title" x = 0.07 y = 0.08 w = 0.60 h = 0.06 text = "GESTOR DE MODS (.TXT Y LUA 5.5)" size = 22 color = "text_gold" align = "left" }
-    button = { id = "mod_back" x = 0.77 y = 0.07 w = 0.16 h = 0.08 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_previous" }
+    label = { id = "mod_title" x = 0.055 y = 0.054 w = 0.52 h = 0.045 text = "GESTOR DE MODS Y DISEÑOS" size = 20 color = "text_gold" align = "left" }
+    label = { id = "mod_sub" x = 0.055 y = 0.108 w = 0.52 h = 0.038 text = "Personaliza pantallas .txt y scripts Lua 5.5 sin recompilar el APK" size = 12 color = "text_secondary" align = "left" }
 
-    panel = { id = "mod_info_card" x = 0.07 y = 0.21 w = 0.86 h = 0.48 style = "bg_card" border = "border_bronze" }
-    label = { id = "mod_path_lbl" x = 0.09 y = 0.24 w = 0.82 h = 0.08 text = "Carpeta de mods activa en el dispositivo:" size = 15 color = "text_gold" align = "left" }
-    label = { id = "mod_status_lbl" x = 0.09 y = 0.33 w = 0.82 h = 0.30 text = "Sobreescribe cualquier archivo gui/*.txt, common/*.txt o lua/*.lua colocando tus archivos modificados en la carpeta mods/ de la app." bind = "mods_status_text" size = 14 color = "text_primary" align = "left" }
+    panel = { id = "mod_badge" x = 0.585 y = 0.065 w = 0.185 h = 0.08 style = "bg_badge" border = "border_bronze" frame = "inset" }
+    label = { id = "mod_badge_txt" x = 0.59 y = 0.088 w = 0.175 h = 0.04 text = "0 MODS ACTIVOS" bind = "mods_badge_count" size = 11 color = "text_gold" align = "center" }
+    button = { id = "mod_back" x = 0.785 y = 0.065 w = 0.16 h = 0.08 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_previous" }
 
-    button = { id = "btn_reload_mods" x = 0.07 y = 0.74 w = 0.42 h = 0.12 text = "RECARGAR MODS EN CALIENTE" style = "bg_button_primary" text_color = "text_dark" on_click = "on_reload_mods" }
-    button = { id = "btn_test_lua"    x = 0.51 y = 0.74 w = 0.42 h = 0.12 text = "VERIFICAR MOTOR LUA 5.5"    style = "bg_button_active" text_color = "text_primary" on_click = "on_verify_lua" }
+    # Columna izquierda: Ubicación en teléfono, estructura de carpetas y estado del motor
+    panel = { id = "mod_left_card" x = 0.05 y = 0.195 w = 0.49 h = 0.73 style = "bg_card" border = "border_bronze" frame = "ornate" }
+    label = { id = "mod_left_hdr" x = 0.07 y = 0.214 w = 0.45 h = 0.036 text = "GUÍA DE MODDING EN EL TELÉFONO" size = 13 color = "text_gold" align = "left" }
+    panel = { id = "mod_div_1" x = 0.07 y = 0.254 w = 0.45 h = 0.004 style = "border_bronze" frame = "divider" }
+
+    panel = { id = "mod_path_box" x = 0.07 y = 0.270 w = 0.45 h = 0.145 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "mod_path_hdr" x = 0.085 y = 0.282 w = 0.42 h = 0.032 text = "CARPETA DE MODS ACTIVA" size = 11 color = "text_gold" align = "left" }
+    label = { id = "mod_path_val" x = 0.085 y = 0.318 w = 0.42 h = 0.088 text = "/files/mods" bind = "mods_path_only" size = 11 color = "text_primary" align = "left" }
+
+    panel = { id = "mod_struct_box" x = 0.07 y = 0.430 w = 0.45 h = 0.275 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "mod_struct_hdr" x = 0.085 y = 0.442 w = 0.42 h = 0.032 text = "SUBCARPETAS COMPATIBLES" size = 11 color = "text_gold" align = "left" }
+    label = { id = "mod_struct_body" x = 0.085 y = 0.478 w = 0.42 h = 0.215 text = "• gui/*.txt — Pantallas, botones, colores y tema\n• lua/*.lua — Render SDF, eventos, IA y menús\n• common/*.txt — Naciones, unidades y edificios\n• data/*.txt — Provincias y adyacencias del mapa" size = 11.5 color = "text_secondary" align = "left" }
+
+    panel = { id = "mod_status_box" x = 0.07 y = 0.720 w = 0.45 h = 0.182 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "mod_status_hdr" x = 0.085 y = 0.732 w = 0.42 h = 0.032 text = "ESTADO DEL MOTOR Y RECARGA" size = 11 color = "text_gold" align = "left" }
+    label = { id = "mod_status_val" x = 0.085 y = 0.768 w = 0.42 h = 0.122 text = "Motor Lua 5.5 listo." bind = "mods_feedback_text" size = 11.5 color = "text_primary" align = "left" }
+
+    # Columna derecha: Lista de archivos detectados y acciones
+    panel = { id = "mod_right_card" x = 0.56 y = 0.195 w = 0.39 h = 0.73 style = "bg_card" border = "border_gold" }
+    label = { id = "mod_right_hdr" x = 0.58 y = 0.214 w = 0.35 h = 0.036 text = "ARCHIVOS ACTIVOS EN MODS/" size = 13 color = "text_gold" align = "left" }
+    panel = { id = "mod_div_2" x = 0.58 y = 0.254 w = 0.35 h = 0.004 style = "border_bronze" frame = "divider" }
+
+    panel = { id = "mod_list_box" x = 0.58 y = 0.270 w = 0.35 h = 0.435 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "mod_list_val" x = 0.595 y = 0.284 w = 0.32 h = 0.405 text = "No hay archivos personalizados en mods/." bind = "mods_file_list" size = 11.5 color = "text_primary" align = "left" }
+
+    button = { id = "btn_reload_mods" x = 0.58 y = 0.722 w = 0.35 h = 0.086 text = "RECARGAR MODS EN CALIENTE" style = "bg_button_primary" text_color = "text_dark" on_click = "on_reload_mods" }
+    button = { id = "btn_test_lua" x = 0.58 y = 0.818 w = 0.35 h = 0.084 text = "PROBAR MOTOR LUA 5.5" style = "bg_button_active" text_color = "text_primary" on_click = "on_verify_lua" }
 }

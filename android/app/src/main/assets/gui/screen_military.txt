@@ -1,26 +1,43 @@
 # gui/screen_military.txt
-# Pantalla dedicada de Reclutamiento, Doctrina y Frentes de Guerra (Rust Heavy AI & Combate).
+# Pantalla dedicada de Estado Mayor y Reclutamiento con selección previa y botón de confirmación.
 
 screen = {
     id = "military"
     show_globe = no
 
-    panel = { id = "mil_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" }
-    panel = { id = "mil_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.12 style = "bg_header" border = "border_bronze" }
+    panel = { id = "mil_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" frame = "ornate" }
+    panel = { id = "mil_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.125 style = "bg_header" border = "border_gold" }
 
-    label = { id = "mil_title" x = 0.06 y = 0.07 w = 0.60 h = 0.06 text = "ESTADO MAYOR Y RECLUTAMIENTO" size = 22 color = "text_gold" align = "left" }
-    button = { id = "mil_back" x = 0.78 y = 0.06 w = 0.16 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
+    label = { id = "mil_title" x = 0.055 y = 0.054 w = 0.68 h = 0.045 text = "ESTADO MAYOR Y RECLUTAMIENTO" size = 20 color = "text_gold" align = "left" }
+    label = { id = "mil_sub" x = 0.055 y = 0.106 w = 0.68 h = 0.038 text = "Selecciona una unidad a la derecha, revisa su ficha y confirma la orden" size = 12 color = "text_secondary" align = "left" }
+    button = { id = "mil_back" x = 0.77 y = 0.062 w = 0.175 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
 
-    panel = { id = "mil_summary" x = 0.06 y = 0.20 w = 0.40 h = 0.70 style = "bg_card" border = "border_bronze" }
-    label = { id = "mil_sum_hdr" x = 0.08 y = 0.23 w = 0.36 h = 0.05 text = "FUERZAS ACTIVAS" size = 16 color = "text_gold" align = "left" }
-    label = { id = "mil_sum_body" x = 0.08 y = 0.30 w = 0.36 h = 0.25 text = "Divisiones activas: 4" bind = "military_summary" size = 14 color = "text_primary" align = "left" }
-    label = { id = "mil_target_prov" x = 0.08 y = 0.56 w = 0.36 h = 0.15 text = "Provincia de despliegue: Capital" bind = "selected_province_summary" size = 13 color = "text_secondary" align = "left" }
+    # Columna izquierda: Fuerzas activas, ficha de unidad seleccionada y confirmación
+    panel = { id = "mil_summary" x = 0.05 y = 0.19 w = 0.43 h = 0.74 style = "bg_card" border = "border_bronze" frame = "ornate" }
+    label = { id = "mil_sum_hdr" x = 0.07 y = 0.208 w = 0.39 h = 0.036 text = "FUERZAS ACTIVAS Y DESPLIEGUE" size = 13 color = "text_gold" align = "left" }
+    panel = { id = "mil_div_1" x = 0.07 y = 0.248 w = 0.39 h = 0.004 style = "border_bronze" frame = "divider" }
 
-    panel = { id = "mil_recruit_box" x = 0.49 y = 0.20 w = 0.45 h = 0.70 style = "bg_card" border = "border_gold" }
-    label = { id = "mil_rec_hdr" x = 0.52 y = 0.23 w = 0.39 h = 0.05 text = "RECLUTAR UNIDADES (.TXT)" size = 16 color = "text_gold" align = "left" }
+    panel = { id = "mil_force_box" x = 0.07 y = 0.262 w = 0.39 h = 0.190 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "mil_sum_body" x = 0.084 y = 0.272 w = 0.362 h = 0.172 text = "Divisiones activas" bind = "military_summary" size = 11.5 color = "text_primary" align = "left" }
 
-    button = { id = "rec_inf" x = 0.52 y = 0.31 w = 0.39 h = 0.11 text = "Infantería (140 Oro / 450 Rec.)" style = "bg_button" text_color = "text_primary" on_click = "on_recruit_infantry" }
-    button = { id = "rec_and" x = 0.52 y = 0.45 w = 0.39 h = 0.11 text = "Cazadores Andinos (210 Oro / +45% Andes)" style = "bg_button_active" text_color = "text_primary" on_click = "on_recruit_andean" }
-    button = { id = "rec_art" x = 0.52 y = 0.59 w = 0.39 h = 0.11 text = "Brigada Artillería (280 Oro / Ataque 24)" style = "bg_button" text_color = "text_primary" on_click = "on_recruit_artillery" }
-    button = { id = "rec_arm" x = 0.52 y = 0.73 w = 0.39 h = 0.11 text = "Columna Blindada (390 Oro / Vel. 3)" style = "bg_button_primary" text_color = "text_dark" on_click = "on_recruit_armored" }
+    label = { id = "mil_unit_hdr" x = 0.07 y = 0.466 w = 0.39 h = 0.034 text = "UNIDAD SELECCIONADA" size = 13 color = "text_gold" align = "left" }
+    panel = { id = "mil_unit_box" x = 0.07 y = 0.504 w = 0.39 h = 0.242 style = "bg_inset" border = "border_gold" frame = "inset" }
+    label = { id = "mil_sel_title" x = 0.084 y = 0.516 w = 0.362 h = 0.040 text = "Unidad: Infantería" bind = "mil_selected_unit_title" size = 14 color = "text_gold" align = "left" }
+    label = { id = "mil_sel_stats" x = 0.084 y = 0.562 w = 0.362 h = 0.175 text = "Costo y estadísticas" bind = "mil_selected_unit_stats" size = 11.5 color = "text_primary" align = "left" }
+
+    label = { id = "mil_rec_feedback" x = 0.07 y = 0.758 w = 0.39 h = 0.054 text = "Listo para confirmar reclutamiento." bind = "mil_recruit_feedback" size = 11 color = "text_secondary" align = "left" }
+    button = { id = "btn_confirm_recruit" x = 0.07 y = 0.820 w = 0.39 h = 0.088 text = "CONFIRMAR RECLUTAMIENTO" bind = "mil_confirm_btn_text" style = "bg_button_primary" text_color = "text_dark" on_click = "on_confirm_recruit" }
+
+    # Columna derecha: Catálogo de unidades seleccionables (uniformes hasta elegir)
+    panel = { id = "mil_recruit_box" x = 0.50 y = 0.19 w = 0.45 h = 0.74 style = "bg_card" border = "border_gold" }
+    label = { id = "mil_rec_hdr" x = 0.52 y = 0.208 w = 0.41 h = 0.036 text = "ELIGE LA UNIDAD A RECLUTAR (.TXT)" size = 13 color = "text_gold" align = "left" }
+    panel = { id = "mil_div_2" x = 0.52 y = 0.248 w = 0.41 h = 0.004 style = "border_bronze" frame = "divider" }
+
+    button = { id = "rec_inf" x = 0.52 y = 0.268 w = 0.41 h = 0.125 text = "Infantería (140 Oro / 450 Rec.)" bind = "btn_unit_infantry" style = "bg_button_active" text_color = "text_primary" on_click = "on_select_unit_infantry" }
+    button = { id = "rec_and" x = 0.52 y = 0.408 w = 0.41 h = 0.125 text = "Cazadores Andinos (210 Oro / +45% Andes)" bind = "btn_unit_andean" style = "bg_button" text_color = "text_primary" on_click = "on_select_unit_andean" }
+    button = { id = "rec_art" x = 0.52 y = 0.548 w = 0.41 h = 0.125 text = "Brigada Artillería (280 Oro / Ataque 24)" bind = "btn_unit_artillery" style = "bg_button" text_color = "text_primary" on_click = "on_select_unit_artillery" }
+    button = { id = "rec_arm" x = 0.52 y = 0.688 w = 0.41 h = 0.125 text = "Columna Blindada (390 Oro / Vel. 3)" bind = "btn_unit_armored" style = "bg_button" text_color = "text_primary" on_click = "on_select_unit_armored" }
+
+    panel = { id = "mil_hint_box" x = 0.52 y = 0.830 w = 0.41 h = 0.078 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "mil_hint_lbl" x = 0.534 y = 0.844 w = 0.382 h = 0.052 text = "1. Toca una unidad para inspeccionarla.\n2. Pulsa CONFIRMAR RECLUTAMIENTO a la izquierda." size = 11 color = "text_secondary" align = "left" }
 }

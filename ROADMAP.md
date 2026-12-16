@@ -11,7 +11,9 @@
 - [x] Sistema de creación de Alianzas, pactos comerciales, misiones diplomáticas y llamado a aliados.
 - [x] Modo **Presidentes y Mundo Aleatorio** (`lua/world_gen.lua` + `common/name_pools.txt`).
 - [x] Pantallas preparatorias de **Parlamento** y **Árbol de Investigación Global** (*Próximamente*).
-- [x] Pipeline CI en GitHub Actions para generar APKs **Debug** separados por arquitectura móvil (`arm64-v8a` y `armeabi-v7a`).
+- [x] Pipeline CI manual (`workflow_dispatch`) en GitHub Actions para generar APKs **Debug** separados por arquitectura móvil (`arm64-v8a` y `armeabi-v7a`).
+- [x] Pipeline CI de diseños (`.github/workflows/release-design-zip.yml`) que empaqueta solo los `.lua`/`.txt` modificados en un `.zip` en GitHub Releases + descarga configurable en Ajustes (`BuildConfig.DEBUG` activo por defecto) con recarga en caliente.
+- [x] Pantallas mejoradas de Reclutamiento (selección previa, ficha de unidad y botón de confirmación) y Gestor de Mods (guía clara y listado real de archivos en `mods/`).
 
 ## Fase 2 — Activación del Parlamento (v0.2)
 - [ ] Votación real de leyes en `lua/parliament.lua` condicionada a los escaños de cada partido.

@@ -17,3 +17,9 @@
 4. **Reglas de Android / Gradle:**
    - Conservar la tarea `buildRustCore` en `android/app/build.gradle.kts` conectada a `preBuild` para todas las arquitecturas (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
    - No usar marcas registradas protegidas por derechos de autor en nombres de archivos o identificadores.
+
+5. **Flujo de GitHub Actions y Diseños OTA (`.lua` / `.txt`):**
+   - Mantener `.github/workflows/build-apk.yml` con disparo únicamente manual (`workflow_dispatch`) para evitar compilaciones pesadas del APK en cada cambio de diseño.
+   - Mantener `.github/workflows/release-design-zip.yml` empaquetando **únicamente los archivos modificados** bajo `android/app/src/main/assets/gui/**/*.txt` y `lua/**/*.lua` como `.zip` en GitHub Releases (`tag: design-*`).
+   - Conservar en `gui/screen_settings.txt` y `DesignUpdater.kt` el botón para aceptar/denegar descargas de diseños (activo por defecto en Debug mediante `BuildConfig.DEBUG` y desactivado por defecto en Release).
+   - Cuando se modifique solo interfaz, estilos o lógica en `.txt`/`.lua`, advertir al usuario si requiere compilar APK nuevo (solo cuando cambie Rust o Kotlin) o si basta con el `.zip` automático de diseño.

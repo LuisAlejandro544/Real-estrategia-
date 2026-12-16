@@ -13,11 +13,13 @@ Juego móvil de estrategia global en **tiempo real** para Android (`.apk`, compi
 - **Alianzas y Diplomacia completa:** Creación y ruptura de alianzas defensivas, pactos comerciales, misiones diplomáticas y llamado a aliados en guerra contra cualquiera de los 235 países.
 - **Modo "Presidentes y Mundo Aleatorio":** Generación procedural en Lua 5.5 (`lua/world_gen.lua`) de presidentes, partidos, rasgos con efecto real, escaños parlamentarios y alianzas iniciales.
 - **Parlamento y Árbol de Investigación Global:** Pantallas dedicadas (`gui/screen_parliament.txt`, `gui/screen_research.txt`) preparadas y enlazadas para próximas actualizaciones (marcadas como *Próximamente*).
-- **Arquitectura abierta a mods:** Cualquier archivo `.txt` o `.lua` (incluidos `lua/ui_renderer.lua` y `gui/theme.txt`) puede sobreescribirse desde `mods/` en el teléfono y recargarse en caliente.
+- **Arquitectura abierta a mods y actualizaciones de diseño OTA:** Cualquier archivo `.txt` o `.lua` (incluidos `lua/ui_renderer.lua` y `gui/theme.txt`) puede sobreescribirse desde `mods/` en el teléfono y recargarse en caliente. Desde **Ajustes**, el jugador puede aceptar o denegar la descarga automática de nuevos diseños `.zip` publicados en GitHub Releases (activo por defecto en compilaciones **Debug** para testeo).
+- **Reclutamiento con confirmación y Gestor de Mods estructurado:** `gui/screen_military.txt` permite inspeccionar y resaltar la unidad elegida antes de confirmar la orden, y `gui/screen_mods.txt` muestra la ruta en el dispositivo, subcarpetas compatibles y la lista real de archivos activos en `mods/`.
 
-## Compilación del `.apk` (Sin necesidad de PC)
+## Compilación del `.apk` y Releases de Diseño (Sin necesidad de PC)
 
-El flujo `.github/workflows/build-apk.yml` ejecuta las pruebas unitarias en Rust (`cargo test`), compila `rust_core` mediante `cargo-ndk` para `arm64-v8a` y `armeabi-v7a` (omitiendo `x86_64`), y genera **dos `.apk` Debug separados por arquitectura** descargables desde GitHub Actions para depuración e instalación directa en teléfono.
+- **APK Debug manual (`.github/workflows/build-apk.yml`):** Se ejecuta **únicamente de forma manual** (`workflow_dispatch`). Corre `cargo test`, compila `rust_core` mediante `cargo-ndk` para `arm64-v8a` y `armeabi-v7a` (omitiendo `x86_64`), y genera dos `.apk` Debug separados por arquitectura.
+- **Paquetes incrementales de diseño (`.github/workflows/release-design-zip.yml`):** Se dispara automáticamente al modificar archivos `.txt` en `gui/` o `.lua` en `lua/` (y también manualmente). Toma **únicamente los archivos de diseño modificados**, los comprime en un `.zip` con rutas relativas a `mods/` y los publica en [GitHub Releases](https://github.com/LuisAlejandro544/Real-estrategia-/releases) con etiqueta `design-*` para actualizar la interfaz sin compilar un nuevo `.apk`.
 
 Para detalles completos consulta:
 - `STRUCTURE.md` — Árbol de archivos y módulos

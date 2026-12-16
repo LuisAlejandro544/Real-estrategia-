@@ -142,15 +142,22 @@ local function render_button(w, vw, vh, scale, time_s)
     local py = w.y * vh
     local pw = w.w * vw
     local ph = w.h * vh
-    local bg = color_of(w.style)
+    local style_name = w.style
+    if w.id and w.id ~= "" then
+        local override_style = draw.get_bound("style_" .. w.id, "")
+        if override_style ~= "" then
+            style_name = override_style
+        end
+    end
+    local bg = color_of(style_name)
     local rad = scalar_of("button_radius", 5.0) * scale
 
     -- Sombra suave elevada
     draw.shadow(px + 1.0 * scale, py + 2.5 * scale, pw, ph, rad, 5.5 * scale, { 0.0, 0.0, 0.02, 0.42 })
 
     -- Cuerpo con degradado vertical
-    local is_primary = (w.style == "bg_button_primary")
-    local is_active = (w.style == "bg_button_active")
+    local is_primary = (style_name == "bg_button_primary")
+    local is_active = (style_name == "bg_button_active")
     local top_c = tint(bg, is_primary and 0.08 or 0.06)
     local bot_c = tint(bg, -0.05)
     draw.rounded_grad(px, py, pw, ph, rad, top_c, bot_c)
@@ -166,7 +173,7 @@ local function render_button(w, vw, vh, scale, time_s)
         border_col = color_of("border_gold")
     elseif is_active then
         border_col = tint(bg, 0.22)
-    elseif w.style == "bg_button_danger" then
+    elseif style_name == "bg_button_danger" then
         border_col = tint(bg, 0.18)
     end
     draw.rounded_border(px, py, pw, ph, rad, 1.6 * scale, border_col)
@@ -184,6 +191,11 @@ local function render_button(w, vw, vh, scale, time_s)
 
     local txt = draw.get_bound(w.bind, w.text)
     local tcol = color_of(w.text_color)
+    if is_primary then
+        tcol = color_of("text_dark")
+    elseif is_active or style_name == "bg_button" then
+        tcol = color_of("text_primary")
+    end
     local font_px = math.floor(clamp(13.5 * scale, 10.0, math.max(10.0, ph * 0.56)) + 0.5)
     draw.text_center(txt, px, py, pw, ph, font_px, tcol)
 end

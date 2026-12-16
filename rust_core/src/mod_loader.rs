@@ -16,6 +16,7 @@ pub struct AssetRegistry {
     base_assets: HashMap<String, Vec<u8>>,
     mods_dir: Option<PathBuf>,
     pub active_mod_files: usize,
+    pub active_mod_paths: Vec<String>,
 }
 
 impl AssetRegistry {
@@ -24,6 +25,7 @@ impl AssetRegistry {
             base_assets: HashMap::new(),
             mods_dir: None,
             active_mod_files: 0,
+            active_mod_paths: Vec::new(),
         }
     }
 
@@ -51,12 +53,14 @@ impl AssetRegistry {
     }
 
     pub fn scan_mods(&mut self) -> usize {
-        let mut count = 0usize;
+        let mut paths = Vec::new();
         if let Some(dir) = &self.mods_dir {
-            count = count_files_recursive(dir);
+            collect_mod_files_recursive(dir, dir, &mut paths);
+            paths.sort();
         }
-        self.active_mod_files = count;
-        count
+        self.active_mod_files = paths.len();
+        self.active_mod_paths = paths;
+        self.active_mod_files
     }
 
     /// Lee bytes priorizando el directorio `mods/` sobre los assets internos del APK.
@@ -93,24 +97,24 @@ fn normalize_rel_path(p: &str) -> String {
     p.trim_start_matches('/').replace('\\', "/")
 }
 
-fn count_files_recursive(dir: &Path) -> usize {
+fn collect_mod_files_recursive(root: &Path, dir: &Path, out: &mut Vec<String>) {
     let Ok(entries) = fs::read_dir(dir) else {
-        return 0;
+        return;
     };
-    let mut total = 0;
     for entry in entries.flatten() {
         let p = entry.path();
         if p.is_dir() {
-            total += count_files_recursive(&p);
+            collect_mod_files_recursive(root, &p, out);
         } else if p.is_file() {
             if let Some(ext) = p.extension().and_then(|s| s.to_str()) {
                 if ext.eq_ignore_ascii_case("txt") || ext.eq_ignore_ascii_case("lua") {
-                    total += 1;
+                    if let Ok(rel) = p.strip_prefix(root) {
+                        out.push(rel.to_string_lossy().replace('\\', "/"));
+                    }
                 }
             }
         }
     }
-    total
 }
 
 fn collect_dir_into_map(

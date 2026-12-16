@@ -235,6 +235,12 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                 tbl.set("gross_income", gross)?;
                 tbl.set("army_upkeep", upkeep)?;
                 tbl.set("net_income", net)?;
+                let capital_name = n
+                    .capital_prov_id
+                    .and_then(|cid| g.world.province_by_id(cid))
+                    .map(|p| p.name.clone())
+                    .unwrap_or_else(|| "Capital".to_string());
+                tbl.set("capital_name", capital_name)?;
                 tbl.set("total_divisions", divs)?;
                 tbl.set("total_power", divs * 15)?;
                 Ok(mlua::Value::Table(tbl))
@@ -352,6 +358,11 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                 tbl.set("design_download_status", g.settings.design_download_status.clone())?;
                 tbl.set("mods_dir", g.assets.mods_dir_display())?;
                 tbl.set("active_mods", g.assets.active_mod_files)?;
+                let mod_files_tbl = lua.create_table()?;
+                for (idx, path) in g.assets.active_mod_paths.iter().enumerate() {
+                    mod_files_tbl.set(idx + 1, path.as_str())?;
+                }
+                tbl.set("mod_files", mod_files_tbl)?;
                 tbl.set("province_count", g.world.provinces.len())?;
                 Ok(tbl)
             })?,
@@ -511,8 +522,33 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
     {
         let st = Arc::clone(&state);
         engine.set(
+            "get_units_list",
+            lua.create_function(move |lua, ()| {
+                let g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
+                let tbl = lua.create_table()?;
+                for (id, u) in &g.world.units {
+                    let row = lua.create_table()?;
+                    row.set("id", u.id.as_str())?;
+                    row.set("name", u.name.as_str())?;
+                    row.set("cost_gold", u.cost_gold)?;
+                    row.set("cost_manpower", u.cost_manpower)?;
+                    row.set("attack", u.attack)?;
+                    row.set("defense", u.defense)?;
+                    row.set("speed", u.speed)?;
+                    row.set("andes_bonus", u.andes_bonus)?;
+                    tbl.set(id.as_str(), row)?;
+                }
+                Ok(tbl)
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
             "recruit_unit",
             lua.create_function(move |_, unit_id: String| {
+                let mut ok = false;
                 if let Ok(mut g) = st.lock() {
                     let iso = g.world.player_iso.clone();
                     let target_prov = g
@@ -521,10 +557,10 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                         .filter(|&pid| g.world.province_by_id(pid).map(|p| p.owner_iso == iso).unwrap_or(false))
                         .or_else(|| g.world.nations.get(&iso).and_then(|n| n.capital_prov_id));
                     if let Some(pid) = target_prov {
-                        g.world.recruit_in_province(&iso, pid, &unit_id);
+                        ok = g.world.recruit_in_province(&iso, pid, &unit_id);
                     }
                 }
-                Ok(())
+                Ok(ok)
             })?,
         )?;
     }
@@ -936,5 +972,14 @@ mod tests {
                 if initial_dl { 1 } else { 2 }
             );
         }
+
+        // Probar flujo de selección y confirmación de reclutamiento militar
+        host.call_button_click("on_open_military");
+        assert_eq!(shared.lock().unwrap().ui.active_screen, "military");
+        let divs_before = shared.lock().unwrap().world.nation_divisions("COL");
+        host.call_button_click("on_select_unit_andean");
+        assert_eq!(shared.lock().unwrap().world.nation_divisions("COL"), divs_before);
+        host.call_button_click("on_confirm_recruit");
+        assert_eq!(shared.lock().unwrap().world.nation_divisions("COL"), divs_before + 1);
     }
 }

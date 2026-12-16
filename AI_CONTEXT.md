@@ -12,9 +12,9 @@
 
 2. **Renderizado UI en Lua 5.5 + `.txt` con Shader SDF en OpenGL ES 3.0:**
    - `ui_layout.rs` parsea `gui/theme.txt` (colores RGBA + escalares como `panel_radius`, `button_radius`, `shadow_blur`) y `gui/*.txt` con un contador de revisión (`UiLayoutState::revision`).
-   - `ui_lua.rs` (`UiLuaRenderer`) sincroniza las tablas `UI_THEME`, `UI_SCALARS`, `UI_SCREENS` y `UI_POPUPS` en una VM dedicada de **Lua 5.5** solo cuando cambia la revisión, y ejecuta `lua/ui_renderer.lua` (`on_render_ui`) cada frame para emitir primitivas `draw.*` (`rect`, `grad_rect`, `rounded_rect`, `rounded_grad`, `shadow`, `rounded_border`, `text_center`, `text_wrapped`).
+   - `ui_lua.rs` (`UiLuaRenderer`) sincroniza las tablas `UI_THEME`, `UI_SCALARS`, `UI_SCREENS` y `UI_POPUPS` en una VM dedicada de **Lua 5.5** solo cuando cambia la revisión, y ejecuta `lua/ui_renderer.lua` (`on_render_ui`) cada frame para emitir primitivas `draw.*` (`rect`, `grad_rect`, `rounded_rect`, `rounded_grad`, `shadow`, `rounded_border`, `text_center`, `text_wrapped`). Además soporta sobrescritura dinámica de estilo por widget (`style_<id>`) desde `ui_controller.lua` para resaltar selecciones activas (como unidades en reclutamiento o toggles en Ajustes).
    - `renderer_gles3.rs` ejecuta el `UI_VS` / `UI_FS` unificado (12 floats por vértice) que dibuja cajas redondeadas SDF, sombras suaves reales, bordes anti-aliased y texto UTF-8 en orden estricto de pintado con un único draw call por frame.
-   - Al recargar mods desde Ajustes o Gestor de Mods (`engine.reload_mods()`), `ui_renderer_dirty` recarga en caliente `gui/*.txt`, `lua/ui_renderer.lua` y los scripts de `LuaHost`.
+   - Al recargar mods desde Ajustes, Gestor de Mods (`engine.reload_mods()`) o tras descargar un `.zip` de diseños, `ui_renderer_dirty` recarga en caliente `gui/*.txt`, `lua/ui_renderer.lua` y los scripts de `LuaHost`.
 
 3. **Carga Asíncrona en Segundo Plano y Etiquetas Geográficas:**
    - `EngineApp::new` inicializa shaders mínimos, `FontAtlas`, `UiLuaRenderer` y `gui/screen_loading.txt` en el hilo OpenGL para mostrar el primer frame en milisegundos.
@@ -26,5 +26,11 @@
    - La lógica de juego en `LuaHost` (`ui_controller.lua`, `ai_minor.lua`, `events.lua`, `world_gen.lua`) solo se ejecuta bajo demanda (toques, selección de estado y cada mes simulado).
 
 5. **Sin Fallbacks en Kotlin y Split de ABIs Debug:**
-   - Kotlin únicamente inicializa `GLSurfaceView(EGLContextClientVersion = 3)` (cargando GLES3/EGL desde Rust vía `dlopen`), crea `mods/` y reenvía gestos/AAssetManager por JNI.
-   - `android/app/build.gradle.kts` exige `minSdk = 26`, compila Rust vía `cargo-ndk` únicamente para `arm64-v8a` y `armeabi-v7a` (omitiendo `x86_64`) y el workflow genera APKs **Debug** separados por arquitectura.
+   - Kotlin únicamente inicializa `GLSurfaceView(EGLContextClientVersion = 3)` (cargando GLES3/EGL desde Rust vía `dlopen`), crea `mods/`, gestiona la descarga asíncrona de diseños con corrutinas (`DesignUpdater.kt`) y reenvía gestos/AAssetManager por JNI.
+   - `android/app/build.gradle.kts` exige `minSdk = 26`, compila Rust vía `cargo-ndk` únicamente para `arm64-v8a` y `armeabi-v7a` (omitiendo `x86_64`) y el workflow `.github/workflows/build-apk.yml` es **manual (`workflow_dispatch`)** para generar APKs **Debug** separados por arquitectura.
+
+6. **Actualizaciones Incrementales de Diseño (`.lua` / `.txt`) vía GitHub Releases:**
+   - `.github/workflows/release-design-zip.yml` se activa automáticamente en `push` cuando cambian archivos bajo `android/app/src/main/assets/gui/**/*.txt` o `lua/**/*.lua` (y también permite ejecución manual con `workflow_dispatch`).
+   - El workflow calcula el `git diff` y empaqueta **exclusivamente los archivos modificados** (sin el prefijo `android/app/src/main/assets/`) dentro de un `.zip` publicado en `https://github.com/LuisAlejandro544/Real-estrategia-/releases` con etiqueta `design-<run>-<sha>`.
+   - En el teléfono, `DesignUpdater.kt` (OkHttp + Kotlin Coroutines en `Dispatchers.IO`) consulta la API de GitHub Releases cuando el ajuste está aceptado (por defecto `true` en APK Debug vía `BuildConfig.DEBUG` y `false` en Release, modificable en `gui/screen_settings.txt`).
+   - Solo descarga releases `design-*` posteriores a `BuildConfig.BUILD_TIME_EPOCH_MS` que aún no hayan sido aplicados, los extrae en orden cronológico dentro de `mods/` con protección Zip Slip y llama por JNI a `nativeOnDesignsUpdated` para recargar en caliente la UI y scripts Lua sin reiniciar ni reinstalar el APK.
