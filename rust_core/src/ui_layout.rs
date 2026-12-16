@@ -7,13 +7,21 @@
 //! y que OpenGL ES 3.0 dibuje y detecte toques táctiles sin lógica UI en Kotlin.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::mod_loader::AssetRegistry;
 use crate::parser_txt::{block_bool, block_f32, block_get, block_str, parse_txt, TxtEntry};
 
+static NEXT_UI_REVISION: AtomicU64 = AtomicU64::new(1);
+
+fn next_ui_revision() -> u64 {
+    NEXT_UI_REVISION.fetch_add(1, Ordering::Relaxed)
+}
+
 #[derive(Debug, Clone)]
 pub struct UiTheme {
     pub colors: HashMap<String, [f32; 4]>,
+    pub scalars: HashMap<String, f32>,
 }
 
 impl Default for UiTheme {
@@ -38,7 +46,15 @@ impl Default for UiTheme {
         colors.insert("text_secondary".into(), [0.72, 0.76, 0.82, 1.0]);
         colors.insert("text_gold".into(), [0.95, 0.80, 0.38, 1.0]);
         colors.insert("text_dark".into(), [0.07, 0.09, 0.11, 1.0]);
-        Self { colors }
+
+        let mut scalars = HashMap::new();
+        scalars.insert("panel_radius".into(), 6.0);
+        scalars.insert("card_radius".into(), 6.0);
+        scalars.insert("button_radius".into(), 5.0);
+        scalars.insert("bar_radius".into(), 4.0);
+        scalars.insert("shadow_blur".into(), 10.0);
+
+        Self { colors, scalars }
     }
 }
 
@@ -110,6 +126,7 @@ pub struct UiScreen {
 
 #[derive(Debug, Clone)]
 pub struct UiLayoutState {
+    pub revision: u64,
     pub theme: UiTheme,
     pub screens: HashMap<String, UiScreen>,
     pub popups: HashMap<String, UiScreen>,
@@ -133,6 +150,10 @@ fn load_theme(assets: &AssetRegistry) -> UiTheme {
                                     let b = list[2].parse::<f32>().unwrap_or(200.0) / 255.0;
                                     let a = list.get(3).and_then(|s| s.parse::<f32>().ok()).unwrap_or(255.0) / 255.0;
                                     theme.colors.insert(item.key.clone(), [r, g, b, a]);
+                                }
+                            } else if let Some(atom) = item.value.as_atom() {
+                                if let Ok(num) = atom.parse::<f32>() {
+                                    theme.scalars.insert(item.key.clone(), num);
                                 }
                             }
                         }
@@ -162,6 +183,7 @@ impl UiLayoutState {
             }
         }
         Self {
+            revision: next_ui_revision(),
             theme,
             screens,
             popups: HashMap::new(),
@@ -202,6 +224,7 @@ impl UiLayoutState {
         }
 
         Ok(Self {
+            revision: next_ui_revision(),
             theme,
             screens,
             popups,

@@ -20,7 +20,7 @@ use glow::HasContext;
 
 use crate::game_state::CountryLabel;
 use crate::map_glb::{LoadedWorldGlb, MapMeshData, MapVertex};
-use crate::ui_layout::{UiLayoutState, UiWidget};
+use crate::ui_lua::UiDrawCmd;
 
 const MAP_VS: &str = r#"#version 300 es
 precision highp float;
@@ -157,16 +157,19 @@ precision highp float;
 layout(location = 0) in vec2 a_pos;
 layout(location = 1) in vec2 a_uv;
 layout(location = 2) in vec4 a_col;
+layout(location = 3) in vec4 a_params; // (half_w, half_h, radius, mode)
 
 uniform vec2 u_viewport;
 out vec2 v_uv;
 out vec4 v_col;
+out vec4 v_params;
 
 void main() {
     vec2 ndc = (a_pos / u_viewport) * 2.0 - 1.0;
     ndc.y = -ndc.y;
     v_uv = a_uv;
     v_col = a_col;
+    v_params = a_params;
     gl_Position = vec4(ndc, 0.0, 1.0);
 }
 "#;
@@ -175,18 +178,39 @@ const UI_FS: &str = r#"#version 300 es
 precision highp float;
 in vec2 v_uv;
 in vec4 v_col;
+in vec4 v_params;
 
 uniform sampler2D u_font_tex;
-uniform int u_is_text;
 
 out vec4 frag_color;
 
 void main() {
-    if (u_is_text == 1) {
+    float mode = v_params.w;
+    if (mode < -0.5) {
         float alpha = texture(u_font_tex, v_uv).r;
         frag_color = vec4(v_col.rgb, v_col.a * alpha);
-    } else {
+        return;
+    }
+
+    if (mode <= 0.001) {
         frag_color = v_col;
+        return;
+    }
+
+    vec2 half_sz = max(v_params.xy, vec2(1.0));
+    float rad = clamp(v_params.z, 0.0, min(half_sz.x, half_sz.y));
+    vec2 q = abs(v_uv) - (half_sz - vec2(rad));
+    float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+
+    if (mode >= 500.0) {
+        float half_t = max((mode - 500.0) * 0.5, 0.5);
+        float ring = abs(dist + half_t) - half_t;
+        float mask = 1.0 - smoothstep(-0.85, 0.85, ring);
+        frag_color = vec4(v_col.rgb, v_col.a * mask);
+    } else {
+        float soft = max(mode, 0.85);
+        float mask = 1.0 - smoothstep(-soft * 0.5, soft * 0.5, dist);
+        frag_color = vec4(v_col.rgb, v_col.a * mask);
     }
 }
 "#;
@@ -397,13 +421,15 @@ impl Gles3Renderer {
         unsafe {
             gl.bind_vertex_array(Some(ui_vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(ui_vbo));
-            let stride = 8 * size_of::<f32>() as i32;
+            let stride = 12 * size_of::<f32>() as i32;
             gl.enable_vertex_attrib_array(0);
             gl.vertex_attrib_pointer_f32(0, 2, glow::FLOAT, false, stride, 0);
             gl.enable_vertex_attrib_array(1);
             gl.vertex_attrib_pointer_f32(1, 2, glow::FLOAT, false, stride, 8);
             gl.enable_vertex_attrib_array(2);
             gl.vertex_attrib_pointer_f32(2, 4, glow::FLOAT, false, stride, 16);
+            gl.enable_vertex_attrib_array(3);
+            gl.vertex_attrib_pointer_f32(3, 4, glow::FLOAT, false, stride, 32);
             gl.bind_vertex_array(None);
         }
 
@@ -574,7 +600,8 @@ impl Gles3Renderer {
 
     pub unsafe fn render_frame(
         &mut self,
-        ui: &UiLayoutState,
+        show_globe: bool,
+        ui_cmds: &[UiDrawCmd],
         selected_prov_id: Option<u32>,
         show_borders: bool,
     ) {
@@ -584,7 +611,7 @@ impl Gles3Renderer {
             self.gl.clear_color(0.03, 0.05, 0.09, 1.0);
             self.gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
 
-            if ui.current_shows_globe() {
+            if show_globe {
                 self.gl.enable(glow::DEPTH_TEST);
                 self.gl.depth_mask(true);
                 self.gl.disable(glow::BLEND);
@@ -628,7 +655,7 @@ impl Gles3Renderer {
                 }
             }
 
-            // Pasada 2D de etiquetas geográficas de países y luego interfaz declarativa (.txt)
+            // Pasada 2D: etiquetas de países y luego primitivas generadas por Lua 5.5 (`lua/ui_renderer.lua`)
             self.gl.disable(glow::DEPTH_TEST);
             self.gl.enable(glow::BLEND);
             self.gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
@@ -636,20 +663,16 @@ impl Gles3Renderer {
             if let Some(loc) = self.gl.get_uniform_location(self.ui_prog, "u_viewport") {
                 self.gl.uniform_2_f32(Some(&loc), self.width as f32, self.height as f32);
             }
+            self.gl.active_texture(glow::TEXTURE0);
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(self.font.tex));
+            set_i32(&self.gl, self.ui_prog, "u_font_tex", 0);
             self.gl.bind_vertex_array(Some(self.ui_vao));
 
-            if ui.current_shows_globe() {
+            if show_globe {
                 self.draw_country_labels();
             }
 
-            if let Some(scr) = ui.screens.get(&ui.active_screen) {
-                self.draw_ui_screen(ui, &scr.widgets);
-            }
-            if let Some(pop_id) = &ui.active_popup {
-                if let Some(pop) = ui.popups.get(pop_id) {
-                    self.draw_ui_screen(ui, &pop.widgets);
-                }
-            }
+            self.draw_ui_commands(ui_cmds);
             self.gl.bind_vertex_array(None);
         }
     }
@@ -796,136 +819,59 @@ impl Gles3Renderer {
 
         if !text_verts.is_empty() {
             unsafe {
-                self.gl.active_texture(glow::TEXTURE0);
-                self.gl.bind_texture(glow::TEXTURE_2D, Some(self.font.tex));
-                set_i32(&self.gl, self.ui_prog, "u_font_tex", 0);
-                set_i32(&self.gl, self.ui_prog, "u_is_text", 1);
                 self.gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.ui_vbo));
                 self.gl.buffer_data_u8_slice(
                     glow::ARRAY_BUFFER,
                     as_u8_slice(&text_verts),
                     glow::DYNAMIC_DRAW,
                 );
-                self.gl.draw_arrays(glow::TRIANGLES, 0, (text_verts.len() / 8) as i32);
+                self.gl.draw_arrays(glow::TRIANGLES, 0, (text_verts.len() / 12) as i32);
             }
         }
     }
 
-    unsafe fn draw_ui_screen(&mut self, ui: &UiLayoutState, widgets: &[UiWidget]) {
-        let vw = self.width as f32;
-        let vh = self.height as f32;
-        let scale = (vh / 540.0).clamp(0.75, 2.5);
+    /// Ejecuta en orden estricto de pintado las primitivas emitidas por Lua 5.5 (`lua/ui_renderer.lua`)
+    /// en una sola llamada de dibujo OpenGL ES 3.0.
+    unsafe fn draw_ui_commands(&mut self, cmds: &[UiDrawCmd]) {
+        if cmds.is_empty() {
+            return;
+        }
+        let mut verts: Vec<f32> = Vec::with_capacity(cmds.len() * 72);
 
-        let mut rect_verts: Vec<f32> = Vec::new();
-        let mut text_verts: Vec<f32> = Vec::new();
-        let border_bronze = ui.theme.color("border_bronze");
-        let border_gold = ui.theme.color("border_gold");
-
-        for w in widgets {
-            match w {
-                UiWidget::Panel { x, y, w: bw, h: bh, style, border, frame } => {
-                    let px = x * vw;
-                    let py = y * vh;
-                    let pw = bw * vw;
-                    let ph = bh * vh;
-                    let col = ui.theme.color(style);
-                    let bcol = border.as_ref().map(|b| ui.theme.color(b));
-                    push_bevel_panel(
-                        &mut rect_verts,
-                        px,
-                        py,
-                        pw,
-                        ph,
-                        col,
-                        bcol,
-                        style,
-                        border.as_deref(),
-                        frame,
-                        scale,
-                    );
+        for cmd in cmds {
+            match cmd {
+                UiDrawCmd::Quad { x, y, w, h, top_col, bot_col } => {
+                    push_ui_quad(&mut verts, *x, *y, *w, *h, *top_col, *bot_col);
                 }
-                UiWidget::Button { x, y, w: bw, h: bh, text, bind, style, text_color, .. } => {
-                    let px = x * vw;
-                    let py = y * vh;
-                    let pw = bw * vw;
-                    let ph = bh * vh;
-                    let bg = ui.theme.color(style);
-                    push_bevel_button(
-                        &mut rect_verts,
-                        px,
-                        py,
-                        pw,
-                        ph,
-                        bg,
-                        style,
-                        border_bronze,
-                        border_gold,
-                        scale,
-                    );
-
-                    let txt = ui.resolve_text(text, bind);
-                    let tcol = ui.theme.color(text_color);
-                    let font_px = (13.5 * scale).round().clamp(10.0, (ph * 0.56).max(10.0)) as u32;
+                UiDrawCmd::RoundedQuad { x, y, w, h, radius, softness, top_col, bot_col } => {
+                    push_ui_sdf_box(&mut verts, *x, *y, *w, *h, *radius, *softness, *top_col, *bot_col);
+                }
+                UiDrawCmd::RoundedBorder { x, y, w, h, radius, thick, col } => {
+                    let mode = 500.0 + thick.max(0.5);
+                    push_ui_sdf_box(&mut verts, *x, *y, *w, *h, *radius, mode, *col, *col);
+                }
+                UiDrawCmd::TextCentered { text, x, y, w, h, px_size, col } => {
                     unsafe {
-                        self.push_text_centered(&mut text_verts, txt, px, py, pw, ph, font_px, tcol);
+                        self.push_text_centered(&mut verts, text, *x, *y, *w, *h, *px_size, *col);
                     }
                 }
-                UiWidget::Label { x, y, w: bw, text, bind, size, color, align, .. } => {
-                    let px = x * vw;
-                    let py = y * vh;
-                    let pw = bw * vw;
-                    let txt = ui.resolve_text(text, bind);
-                    let tcol = ui.theme.color(color);
-                    let font_px = (*size * scale).round().max(11.0) as u32;
+                UiDrawCmd::TextWrapped { text, x, y, max_w, px_size, col, align } => {
                     unsafe {
-                        self.push_text_wrapped(&mut text_verts, txt, px, py, pw, font_px, tcol, align);
+                        self.push_text_wrapped(&mut verts, text, *x, *y, *max_w, *px_size, *col, align);
                     }
-                }
-                UiWidget::Bar { x, y, w: bw, h: bh, value, bind, style, fill_style, border, .. } => {
-                    let px = x * vw;
-                    let py = y * vh;
-                    let pw = bw * vw;
-                    let ph = bh * vh;
-                    let frac = bind
-                        .as_ref()
-                        .and_then(|k| ui.bound_texts.get(k))
-                        .and_then(|s| s.parse::<f32>().ok())
-                        .unwrap_or(*value)
-                        .clamp(0.0, 1.0);
-                    let bg = ui.theme.color(style);
-                    let fill = ui.theme.color(fill_style);
-                    let bcol = border.as_ref().map(|b| ui.theme.color(b)).unwrap_or(border_bronze);
-                    push_gauge_bar(&mut rect_verts, px, py, pw, ph, frac, bg, fill, bcol, scale);
                 }
             }
         }
 
-        if !rect_verts.is_empty() {
+        if !verts.is_empty() {
             unsafe {
-                set_i32(&self.gl, self.ui_prog, "u_is_text", 0);
                 self.gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.ui_vbo));
                 self.gl.buffer_data_u8_slice(
                     glow::ARRAY_BUFFER,
-                    as_u8_slice(&rect_verts),
+                    as_u8_slice(&verts),
                     glow::DYNAMIC_DRAW,
                 );
-                self.gl.draw_arrays(glow::TRIANGLES, 0, (rect_verts.len() / 8) as i32);
-            }
-        }
-
-        if !text_verts.is_empty() {
-            unsafe {
-                self.gl.active_texture(glow::TEXTURE0);
-                self.gl.bind_texture(glow::TEXTURE_2D, Some(self.font.tex));
-                set_i32(&self.gl, self.ui_prog, "u_font_tex", 0);
-                set_i32(&self.gl, self.ui_prog, "u_is_text", 1);
-                self.gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.ui_vbo));
-                self.gl.buffer_data_u8_slice(
-                    glow::ARRAY_BUFFER,
-                    as_u8_slice(&text_verts),
-                    glow::DYNAMIC_DRAW,
-                );
-                self.gl.draw_arrays(glow::TRIANGLES, 0, (text_verts.len() / 8) as i32);
+                self.gl.draw_arrays(glow::TRIANGLES, 0, (verts.len() / 12) as i32);
             }
         }
     }
@@ -1028,20 +974,7 @@ impl Gles3Renderer {
     }
 }
 
-fn tint_col(c: [f32; 4], delta: f32) -> [f32; 4] {
-    [
-        (c[0] + delta).clamp(0.0, 1.0),
-        (c[1] + delta).clamp(0.0, 1.0),
-        (c[2] + delta).clamp(0.0, 1.0),
-        c[3],
-    ]
-}
-
-fn push_quad(out: &mut Vec<f32>, x: f32, y: f32, w: f32, h: f32, col: [f32; 4]) {
-    push_tex_quad(out, x, y, w, h, 0.0, 0.0, 0.0, 0.0, col);
-}
-
-fn push_gradient_quad(
+fn push_ui_quad(
     out: &mut Vec<f32>,
     x: f32,
     y: f32,
@@ -1050,7 +983,10 @@ fn push_gradient_quad(
     top_col: [f32; 4],
     bot_col: [f32; 4],
 ) {
-    let verts = [
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let pts = [
         (x, y, top_col),
         (x + w, y, top_col),
         (x + w, y + h, bot_col),
@@ -1058,208 +994,55 @@ fn push_gradient_quad(
         (x + w, y + h, bot_col),
         (x, y + h, bot_col),
     ];
-    for (vx, vy, c) in verts {
-        out.extend_from_slice(&[vx, vy, 0.0, 0.0, c[0], c[1], c[2], c[3]]);
+    for (vx, vy, c) in pts {
+        out.extend_from_slice(&[vx, vy, 0.0, 0.0, c[0], c[1], c[2], c[3], 0.0, 0.0, 0.0, 0.0]);
     }
-}
-
-fn push_border(out: &mut Vec<f32>, x: f32, y: f32, w: f32, h: f32, t: f32, col: [f32; 4]) {
-    push_quad(out, x, y, w, t, col);
-    push_quad(out, x, y + h - t, w, t, col);
-    push_quad(out, x, y, t, h, col);
-    push_quad(out, x + w - t, y, t, h, col);
-}
-
-fn push_corner_ornaments(
-    out: &mut Vec<f32>,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    arm: f32,
-    thick: f32,
-    col: [f32; 4],
-) {
-    if w < arm * 2.6 || h < arm * 2.6 {
-        return;
-    }
-    // Superior izquierda
-    push_quad(out, x, y, arm, thick, col);
-    push_quad(out, x, y, thick, arm, col);
-    // Superior derecha
-    push_quad(out, x + w - arm, y, arm, thick, col);
-    push_quad(out, x + w - thick, y, thick, arm, col);
-    // Inferior izquierda
-    push_quad(out, x, y + h - thick, arm, thick, col);
-    push_quad(out, x, y + h - arm, thick, arm, col);
-    // Inferior derecha
-    push_quad(out, x + w - arm, y + h - thick, arm, thick, col);
-    push_quad(out, x + w - thick, y + h - arm, thick, arm, col);
 }
 
 #[allow(clippy::too_many_arguments)]
-fn push_bevel_panel(
+fn push_ui_sdf_box(
     out: &mut Vec<f32>,
     x: f32,
     y: f32,
     w: f32,
     h: f32,
-    bg_col: [f32; 4],
-    border_col: Option<[f32; 4]>,
-    style: &str,
-    border_name: Option<&str>,
-    frame: &str,
-    scale: f32,
+    radius: f32,
+    mode: f32,
+    top_col: [f32; 4],
+    bot_col: [f32; 4],
 ) {
-    let is_divider = frame == "divider" || (h <= 4.5 * scale && w > h * 5.0) || (w <= 4.5 * scale && h > w * 5.0);
-    if is_divider {
-        push_quad(out, x, y, w, h, bg_col);
-        if w > h {
-            push_quad(out, x + w * 0.15, y, w * 0.70, (h * 0.45).max(1.0), tint_col(bg_col, 0.18));
-        }
+    if w <= 0.0 || h <= 0.0 {
         return;
     }
-
-    let is_inset = frame == "inset" || style == "bg_inset";
-    if is_inset {
-        push_gradient_quad(out, x, y, w, h, tint_col(bg_col, -0.015), tint_col(bg_col, 0.02));
-        let sh = 2.0 * scale;
-        push_quad(out, x, y, w, sh, [0.0, 0.0, 0.0, 0.42]);
-        push_quad(out, x, y, sh, h, [0.0, 0.0, 0.0, 0.36]);
-        push_quad(out, x, y + h - 1.0 * scale, w, 1.0 * scale, [1.0, 1.0, 1.0, 0.06]);
-        if let Some(bc) = border_col {
-            push_border(out, x, y, w, h, 1.4 * scale, bc);
-        }
-        return;
-    }
-
-    if w > 36.0 * scale && h > 36.0 * scale {
-        let off = 2.5 * scale;
-        push_quad(out, x + off, y + off, w, h, [0.01, 0.015, 0.03, 0.34]);
-    }
-
-    let top_c = if style == "bg_header" {
-        tint_col(bg_col, 0.055)
+    let hw = w * 0.5;
+    let hh = h * 0.5;
+    let expand = if mode >= 500.0 {
+        1.5
+    } else if mode > 2.0 {
+        mode * 0.55
     } else {
-        tint_col(bg_col, 0.032)
+        1.2
     };
-    let bot_c = tint_col(bg_col, -0.024);
-    push_gradient_quad(out, x, y, w, h, top_c, bot_c);
+    let lx0 = -hw - expand;
+    let lx1 = hw + expand;
+    let ly0 = -hh - expand;
+    let ly1 = hh + expand;
+    let x0 = x - expand;
+    let x1 = x + w + expand;
+    let y0 = y - expand;
+    let y1 = y + h + expand;
 
-    // Brillo especular sutil superior tipo marco metálico
-    push_quad(out, x + 2.0 * scale, y + 1.5 * scale, (w - 4.0 * scale).max(0.0), 1.2 * scale, [0.96, 0.92, 0.80, 0.09]);
-
-    if let Some(bc) = border_col {
-        let bt = 1.8 * scale;
-        push_border(out, x, y, w, h, bt, bc);
-
-        let is_ornate = frame == "ornate" || border_name == Some("border_gold");
-        if is_ornate && w > 48.0 * scale && h > 36.0 * scale {
-            let mut inner_bc = bc;
-            inner_bc[3] *= 0.28;
-            let inset = 4.0 * scale;
-            push_border(out, x + inset, y + inset, w - inset * 2.0, h - inset * 2.0, 1.0 * scale, inner_bc);
-            push_corner_ornaments(out, x, y, w, h, 10.0 * scale, 2.5 * scale, bc);
-        }
+    let pts = [
+        (x0, y0, lx0, ly0, top_col),
+        (x1, y0, lx1, ly0, top_col),
+        (x1, y1, lx1, ly1, bot_col),
+        (x0, y0, lx0, ly0, top_col),
+        (x1, y1, lx1, ly1, bot_col),
+        (x0, y1, lx0, ly1, bot_col),
+    ];
+    for (vx, vy, uvx, uvy, c) in pts {
+        out.extend_from_slice(&[vx, vy, uvx, uvy, c[0], c[1], c[2], c[3], hw, hh, radius, mode]);
     }
-
-    if style == "bg_header" {
-        let trim = border_col.unwrap_or([0.83, 0.69, 0.22, 0.85]);
-        push_quad(out, x, y + h - 2.0 * scale, w, 2.0 * scale, trim);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn push_bevel_button(
-    out: &mut Vec<f32>,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    bg_col: [f32; 4],
-    style: &str,
-    border_bronze: [f32; 4],
-    border_gold: [f32; 4],
-    scale: f32,
-) {
-    let sh_off = 2.0 * scale;
-    push_quad(out, x + 1.0 * scale, y + sh_off, w, h, [0.0, 0.0, 0.0, 0.38]);
-
-    let top_c = tint_col(bg_col, 0.06);
-    let bot_c = tint_col(bg_col, -0.05);
-    push_gradient_quad(out, x, y, w, h, top_c, bot_c);
-
-    // Bisel 3D interno (arriba/izquierda claro, abajo/derecha oscuro)
-    let bv = 1.2 * scale;
-    push_quad(out, x + bv, y + bv, (w - bv * 2.0).max(0.0), bv, [1.0, 0.98, 0.90, 0.16]);
-    push_quad(out, x + bv, y + bv, bv, (h - bv * 2.0).max(0.0), [1.0, 0.98, 0.90, 0.11]);
-    push_quad(out, x + bv, y + h - bv * 2.0, (w - bv * 2.0).max(0.0), bv, [0.0, 0.0, 0.0, 0.26]);
-
-    let frame_col = if style == "bg_button_primary" {
-        border_gold
-    } else if style == "bg_button_active" {
-        tint_col(bg_col, 0.20)
-    } else {
-        border_bronze
-    };
-    push_border(out, x, y, w, h, 1.6 * scale, frame_col);
-
-    // Detalle lateral discreto en botones amplios de acento
-    if w > 88.0 * scale && h > 26.0 * scale && (style == "bg_button_primary" || style == "bg_button_active") {
-        let pip_w = 3.0 * scale;
-        let pip_h = h * 0.48;
-        let pip_y = y + (h - pip_h) * 0.5;
-        let pip_col = if style == "bg_button_primary" {
-            [0.98, 0.88, 0.54, 0.72]
-        } else {
-            [0.62, 0.94, 0.80, 0.65]
-        };
-        push_quad(out, x + 4.0 * scale, pip_y, pip_w, pip_h, pip_col);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn push_gauge_bar(
-    out: &mut Vec<f32>,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    frac: f32,
-    bg_col: [f32; 4],
-    fill_col: [f32; 4],
-    border_col: [f32; 4],
-    scale: f32,
-) {
-    push_gradient_quad(out, x, y, w, h, tint_col(bg_col, -0.02), tint_col(bg_col, 0.02));
-    push_quad(out, x, y, w, 1.6 * scale, [0.0, 0.0, 0.0, 0.45]);
-
-    let pad = 2.0 * scale;
-    let inner_w = (w - pad * 2.0).max(0.0);
-    let inner_h = (h - pad * 2.0).max(0.0);
-    let fill_w = inner_w * frac.clamp(0.0, 1.0);
-    if fill_w > 1.0 && inner_h > 1.0 {
-        push_gradient_quad(
-            out,
-            x + pad,
-            y + pad,
-            fill_w,
-            inner_h,
-            tint_col(fill_col, 0.12),
-            tint_col(fill_col, -0.08),
-        );
-        if fill_w > 4.0 * scale {
-            push_quad(
-                out,
-                x + pad + fill_w - 2.0 * scale,
-                y + pad,
-                2.0 * scale,
-                inner_h,
-                tint_col(fill_col, 0.25),
-            );
-        }
-    }
-    push_border(out, x, y, w, h, 1.5 * scale, border_col);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1284,7 +1067,7 @@ fn push_tex_quad(
         [x, y + h, u0, v1],
     ];
     for p in pts {
-        out.extend_from_slice(&[p[0], p[1], p[2], p[3], c[0], c[1], c[2], c[3]]);
+        out.extend_from_slice(&[p[0], p[1], p[2], p[3], c[0], c[1], c[2], c[3], 0.0, 0.0, 0.0, -1.0]);
     }
 }
 

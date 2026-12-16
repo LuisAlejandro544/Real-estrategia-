@@ -1,6 +1,6 @@
 // android/app/src/main/java/com/territorioaustral/game/MainActivity.kt
 // Propósito: Actividad principal Android mínima.
-// Prepara la carpeta `mods/` accesible desde el teléfono (gui, common, lua, data)
+// Prepara la carpeta `mods/`, el gestor asíncrono de diseños (`DesignUpdater` con corrutinas)
 // y monta `GameGLSurfaceView` en modo pantalla completa inmersiva.
 
 package com.territorioaustral.game
@@ -10,10 +10,15 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var glView: GameGLSurfaceView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,7 +33,8 @@ class MainActivity : AppCompatActivity() {
             File(this, "data").mkdirs()
         }
 
-        glView = GameGLSurfaceView(this, assets, modsDir.absolutePath)
+        val designUpdater = DesignUpdater(applicationContext, modsDir, activityScope)
+        glView = GameGLSurfaceView(this, assets, modsDir.absolutePath, designUpdater)
         setContentView(glView)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -49,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        activityScope.cancel()
         glView.releaseNative()
         super.onDestroy()
     }

@@ -1,26 +1,33 @@
 # gui/theme.txt
-# Paleta cartográfica imperial y estilos de interfaz para el renderizador OpenGL ES 3.0.
-# Todos los colores están en RGBA (0-255) y pueden ser modificados por mods.
+# Paleta cartográfica imperial y parámetros de diseño para Lua 5.5 (`lua/ui_renderer.lua`)
+# y el shader OpenGL ES 3.0. Todos los colores están en RGBA (0-255).
 
 theme = {
     name = "Cartografia Austral"
-    bg_panel = { 16 22 31 238 }
-    bg_card = { 24 33 46 244 }
-    bg_inset = { 11 16 23 246 }
+    bg_panel = { 14 20 29 240 }
+    bg_card = { 23 32 45 246 }
+    bg_inset = { 10 15 22 248 }
     bg_badge = { 28 42 58 250 }
-    bg_header = { 32 45 62 252 }
+    bg_header = { 32 46 64 252 }
     bg_button = { 38 56 76 248 }
-    bg_button_primary = { 176 132 42 255 }
-    bg_button_danger = { 152 44 48 255 }
-    bg_button_active = { 42 114 96 255 }
-    accent_gold = { 212 175 55 255 }
-    accent_emerald = { 46 156 112 255 }
-    accent_crimson = { 176 58 62 255 }
-    border_gold = { 212 175 55 255 }
-    border_bronze = { 132 108 58 225 }
-    border_subtle = { 66 84 106 185 }
-    text_primary = { 244 236 218 255 }
-    text_secondary = { 184 194 208 255 }
-    text_gold = { 242 204 96 255 }
-    text_dark = { 18 22 28 255 }
+    bg_button_primary = { 184 138 44 255 }
+    bg_button_danger = { 156 46 50 255 }
+    bg_button_active = { 42 122 100 255 }
+    accent_gold = { 216 178 60 255 }
+    accent_emerald = { 46 164 118 255 }
+    accent_crimson = { 182 60 64 255 }
+    border_gold = { 218 180 62 255 }
+    border_bronze = { 138 112 60 230 }
+    border_subtle = { 66 86 110 190 }
+    text_primary = { 245 238 220 255 }
+    text_secondary = { 184 196 210 255 }
+    text_gold = { 244 206 98 255 }
+    text_dark = { 16 20 26 255 }
+
+    # Parámetros geométricos leídos por lua/ui_renderer.lua (en px base a 540p)
+    panel_radius = 6
+    card_radius = 6
+    button_radius = 5
+    bar_radius = 4
+    shadow_blur = 10
 }

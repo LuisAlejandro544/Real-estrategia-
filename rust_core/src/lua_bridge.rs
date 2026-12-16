@@ -37,13 +37,25 @@ impl Default for CameraTarget {
 pub struct RenderSettings {
     pub show_borders: bool,
     pub touch_sensitivity: f32,
+    pub design_downloads_enabled: bool,
+    pub design_download_status: String,
+    /// 0 = sin cambio, 1 = aceptar/sincronizar diseños, 2 = denegar descargas
+    pub pending_design_action: i32,
 }
 
 impl Default for RenderSettings {
     fn default() -> Self {
+        let default_enabled = cfg!(debug_assertions);
         Self {
             show_borders: true,
             touch_sensitivity: 1.0,
+            design_downloads_enabled: default_enabled,
+            design_download_status: if default_enabled {
+                "Aceptado (activo en Debug)".to_string()
+            } else {
+                "Denegado (toca el botón para aceptar)".to_string()
+            },
+            pending_design_action: 0,
         }
     }
 }
@@ -54,6 +66,7 @@ pub struct SharedEngineState {
     pub ui: UiLayoutState,
     pub camera: CameraTarget,
     pub settings: RenderSettings,
+    pub ui_renderer_dirty: bool,
 }
 
 pub struct LuaHost {
@@ -335,6 +348,8 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                 let tbl = lua.create_table()?;
                 tbl.set("borders", g.settings.show_borders)?;
                 tbl.set("sensitivity", g.settings.touch_sensitivity)?;
+                tbl.set("design_downloads_enabled", g.settings.design_downloads_enabled)?;
+                tbl.set("design_download_status", g.settings.design_download_status.clone())?;
                 tbl.set("mods_dir", g.assets.mods_dir_display())?;
                 tbl.set("active_mods", g.assets.active_mod_files)?;
                 tbl.set("province_count", g.world.provinces.len())?;
@@ -805,6 +820,29 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
     {
         let st = Arc::clone(&state);
         engine.set(
+            "toggle_design_downloads",
+            lua.create_function(move |_, ()| {
+                let enabled = if let Ok(mut g) = st.lock() {
+                    let next = !g.settings.design_downloads_enabled;
+                    g.settings.design_downloads_enabled = next;
+                    g.settings.pending_design_action = if next { 1 } else { 2 };
+                    g.settings.design_download_status = if next {
+                        "Aceptado • Buscando diseños...".to_string()
+                    } else {
+                        "Denegado • Descargas bloqueadas".to_string()
+                    };
+                    next
+                } else {
+                    false
+                };
+                Ok(enabled)
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
             "reload_mods",
             lua.create_function(move |_, ()| {
                 let mut g = st.lock().map_err(|_| mlua::Error::RuntimeError("Lock".into()))?;
@@ -814,6 +852,7 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                     g.ui = new_ui;
                     g.ui.active_screen = cur_screen;
                 }
+                g.ui_renderer_dirty = true;
                 Ok(count)
             })?,
         )?;
@@ -845,6 +884,7 @@ mod tests {
             ui,
             camera: CameraTarget::default(),
             settings: RenderSettings::default(),
+            ui_renderer_dirty: false,
         }));
 
         let host = LuaHost::new(Arc::clone(&shared)).unwrap();
@@ -873,5 +913,28 @@ mod tests {
 
         host.call_button_click("on_open_research");
         assert_eq!(shared.lock().unwrap().ui.active_screen, "research");
+
+        host.call_button_click("on_open_settings");
+        assert_eq!(shared.lock().unwrap().ui.active_screen, "settings");
+
+        let initial_dl = shared.lock().unwrap().settings.design_downloads_enabled;
+        host.call_button_click("on_toggle_design_downloads");
+        {
+            let g = shared.lock().unwrap();
+            assert_eq!(g.settings.design_downloads_enabled, !initial_dl);
+            assert_eq!(
+                g.settings.pending_design_action,
+                if !initial_dl { 1 } else { 2 }
+            );
+        }
+        host.call_button_click("on_toggle_design_downloads");
+        {
+            let g = shared.lock().unwrap();
+            assert_eq!(g.settings.design_downloads_enabled, initial_dl);
+            assert_eq!(
+                g.settings.pending_design_action,
+                if initial_dl { 1 } else { 2 }
+            );
+        }
     }
 }

@@ -102,6 +102,10 @@ local function refresh_hud()
             "API Gráfica: OpenGL ES 3.0\nEstados reales: %d\nFronteras 3D: %s\nSensibilidad: %.1fx\nMotor Script: %s\nMods activos: %d",
             cfg.province_count, borders_txt, cfg.sensitivity, _VERSION, cfg.active_mods
         ))
+        engine.set_ui_text("settings_design_dl_btn",
+            cfg.design_downloads_enabled and "DISEÑOS: ACEPTADOS" or "DISEÑOS: DENEGADOS")
+        engine.set_ui_text("settings_design_dl_status",
+            "Estado: " .. (cfg.design_download_status or "Listo"))
         engine.set_ui_text("mods_status_text", string.format(
             "Carpeta de mods: %s\nArchivos moddeados activos: %d\nMotor de scripts: %s",
             cfg.mods_dir, cfg.active_mods, _VERSION
@@ -407,6 +411,13 @@ handlers.on_sens_up = function()
     engine.adjust_sensitivity(0.2)
     refresh_hud()
 end
+handlers.on_toggle_design_downloads = function()
+    local enabled = engine.toggle_design_downloads()
+    engine.set_ui_text("settings_cam_hint",
+        enabled and "Descarga de nuevos diseños ACEPTADA." or "Descarga de nuevos diseños DENEGADA.")
+    refresh_hud()
+end
+
 handlers.on_reload_ui_settings = function()
     local count = engine.reload_mods()
     engine.set_ui_text("settings_cam_hint", string.format("Interfaz .txt y scripts recargados (%d mods activos).", count))

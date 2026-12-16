@@ -44,16 +44,20 @@ screen = {
     panel = { id = "set_hint_box" x = 0.072 y = 0.796 w = 0.496 h = 0.098 style = "bg_inset" border = "border_subtle" frame = "inset" }
     label = { id = "set_cam_hint" x = 0.086 y = 0.816 w = 0.468 h = 0.06 text = "Los cambios gráficos se aplican en tiempo real al volver al mapa." bind = "settings_cam_hint" size = 12 color = "text_secondary" align = "left" }
 
-    # Columna derecha: Telemetría del motor y mods (.txt / Lua)
+    # Columna derecha: Telemetría del motor, descarga de diseños y mods (.txt / Lua)
     panel = { id = "set_card_right" x = 0.61 y = 0.205 w = 0.34 h = 0.72 style = "bg_card" border = "border_bronze" }
-    label = { id = "set_sec_sys" x = 0.63 y = 0.224 w = 0.30 h = 0.04 text = "MOTOR Y EXTENSIONES" size = 14 color = "text_gold" align = "left" }
-    panel = { id = "set_div_2" x = 0.63 y = 0.272 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
+    label = { id = "set_sec_sys" x = 0.63 y = 0.222 w = 0.30 h = 0.036 text = "MOTOR Y EXTENSIONES" size = 14 color = "text_gold" align = "left" }
+    panel = { id = "set_div_2" x = 0.63 y = 0.268 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
 
-    panel = { id = "set_tel_box" x = 0.63 y = 0.295 w = 0.30 h = 0.325 style = "bg_inset" border = "border_subtle" frame = "inset" }
-    label = { id = "set_summary" x = 0.646 y = 0.314 w = 0.27 h = 0.28 text = "Render: OpenGL ES 3.0\nEstados: 4,198\nFronteras 3D: Visibles\nMotor: Rust + Lua 5.5" bind = "settings_summary" size = 13 color = "text_primary" align = "left" }
+    panel = { id = "set_tel_box" x = 0.63 y = 0.284 w = 0.30 h = 0.215 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "set_summary" x = 0.646 y = 0.296 w = 0.27 h = 0.195 text = "Render: OpenGL ES 3.0\nEstados: 4,198\nFronteras 3D: Visibles\nMotor: Rust + Lua 5.5" bind = "settings_summary" size = 12 color = "text_primary" align = "left" }
 
-    panel = { id = "set_div_3" x = 0.63 y = 0.642 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
-    label = { id = "set_mod_lbl" x = 0.63 y = 0.660 w = 0.30 h = 0.035 text = "HERRAMIENTAS DE INTERFAZ (.TXT)" size = 12 color = "text_gold" align = "left" }
-    button = { id = "btn_reload_ui" x = 0.63 y = 0.706 w = 0.30 h = 0.092 text = "RECARGAR INTERFAZ .TXT" style = "bg_button_primary" text_color = "text_dark" on_click = "on_reload_ui_settings" }
-    button = { id = "btn_open_mods" x = 0.63 y = 0.812 w = 0.30 h = 0.092 text = "GESTOR DE MODS" style = "bg_button" text_color = "text_primary" on_click = "on_open_mods" }
+    panel = { id = "set_div_3" x = 0.63 y = 0.512 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
+    label = { id = "set_dl_lbl" x = 0.63 y = 0.524 w = 0.30 h = 0.032 text = "DESCARGA DE DISEÑOS (.LUA / .TXT)" size = 11 color = "text_gold" align = "left" }
+    label = { id = "set_dl_status" x = 0.63 y = 0.560 w = 0.30 h = 0.052 text = "Estado: Aceptado (Debug)" bind = "settings_design_dl_status" size = 11 color = "text_secondary" align = "left" }
+    button = { id = "btn_tog_design_dl" x = 0.63 y = 0.618 w = 0.30 h = 0.078 text = "ACEPTAR / DENEGAR DISEÑOS" bind = "settings_design_dl_btn" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_design_downloads" }
+
+    panel = { id = "set_div_4" x = 0.63 y = 0.708 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
+    button = { id = "btn_reload_ui" x = 0.63 y = 0.724 w = 0.30 h = 0.082 text = "RECARGAR INTERFAZ .TXT" style = "bg_button_primary" text_color = "text_dark" on_click = "on_reload_ui_settings" }
+    button = { id = "btn_open_mods" x = 0.63 y = 0.818 w = 0.30 h = 0.082 text = "GESTOR DE MODS" style = "bg_button" text_color = "text_primary" on_click = "on_open_mods" }
 }

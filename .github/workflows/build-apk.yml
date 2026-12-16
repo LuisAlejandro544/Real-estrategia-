@@ -8,8 +8,6 @@
 name: Compilar APK Debug Territorio Austral
 
 on:
-  push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:

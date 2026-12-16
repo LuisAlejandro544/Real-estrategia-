@@ -5,7 +5,7 @@
 - [x] Motor nativo en Rust (Edition 2024) con renderizador puro OpenGL ES 3.0 (`#version 300 es`), picking exacto por FBO y carga segura en Android (`dlopen`/`AAsset_read`).
 - [x] Pantalla de carga asíncrona (`gui/screen_loading.txt`) que procesa estados, adyacencias y `.glb` en un hilo secundario mientras muestra progreso real y consejos.
 - [x] Nombres de países proyectados sobre el globo 3D que aparecen al alejar la cámara, escalan con el zoom y se desvanecen al acercarse a las provincias.
-- [x] Sistema de interfaz declarativa ornamentada en `.txt` (degradados, biseles 3D, marcos dorados, barras `bar`, centro de control en Ajustes) y lógica/eventos en Lua 5.5 (`mlua 0.12`).
+- [x] Diseño y renderizado visual de interfaz controlado desde **Lua 5.5 (`lua/ui_renderer.lua`) + `.txt` (`gui/*.txt`, `gui/theme.txt`)**, con primitivas SDF en GPU (esquinas redondeadas, sombras suaves, bordes anti-aliased, degradados, adornos dorados, barras animadas y recarga en caliente).
 - [x] Simulación en Tiempo Real (Pausa y velocidades `x1` a `x5`).
 - [x] Población civil real por estado y cálculo dinámico de PIB estatal/nacional (+ mapa de calor de PIB).
 - [x] Sistema de creación de Alianzas, pactos comerciales, misiones diplomáticas y llamado a aliados.

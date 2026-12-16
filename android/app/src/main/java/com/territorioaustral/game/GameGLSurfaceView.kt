@@ -1,7 +1,6 @@
 // android/app/src/main/java/com/territorioaustral/game/GameGLSurfaceView.kt
-// Propósito: Superficie OpenGL ES 3.0 en Android que enlaza el ciclo de vida de renderizado
-// y los gestos táctiles del teléfono (arrastre del globo, pellizco de zoom, toque de botones/provincias)
-// directamente hacia el motor Rust en el hilo GL.
+// Propósito: Superficie OpenGL ES 3.0 en Android que enlaza el ciclo de vida de renderizado,
+// los gestos táctiles del teléfono y las notificaciones de descarga de diseños hacia Rust.
 
 package com.territorioaustral.game
 
@@ -18,7 +17,8 @@ import javax.microedition.khronos.opengles.GL10
 class GameGLSurfaceView(
     context: Context,
     private val assetManager: AssetManager,
-    private val modsDirPath: String
+    private val modsDirPath: String,
+    private val designUpdater: DesignUpdater
 ) : GLSurfaceView(context) {
 
     @Volatile
@@ -37,10 +37,15 @@ class GameGLSurfaceView(
                     NativeBridge.nativeDestroy(nativeHandle)
                     nativeHandle = 0L
                 }
+                val initialDownloads = designUpdater.isEnabled()
                 nativeHandle = try {
-                    NativeBridge.nativeInit(assetManager, modsDirPath).also { handle ->
+                    NativeBridge.nativeInit(assetManager, modsDirPath, initialDownloads).also { handle ->
                         if (handle == 0L) {
                             Log.e("TerritorioAustral", "nativeInit devolvió handle 0")
+                        } else if (initialDownloads) {
+                            designUpdater.syncInBackground { count, status ->
+                                notifyDesignsUpdated(count, status)
+                            }
                         }
                     }
                 } catch (t: Throwable) {
@@ -82,8 +87,20 @@ class GameGLSurfaceView(
                 val x = e.x
                 val y = e.y
                 queueEvent {
-                    if (nativeHandle != 0L) {
-                        NativeBridge.nativeOnTap(nativeHandle, x, y)
+                    val handle = nativeHandle
+                    if (handle != 0L) {
+                        NativeBridge.nativeOnTap(handle, x, y)
+                        when (NativeBridge.nativeConsumeDesignAction(handle)) {
+                            1 -> {
+                                designUpdater.setEnabled(true)
+                                designUpdater.syncInBackground { count, status ->
+                                    notifyDesignsUpdated(count, status)
+                                }
+                            }
+                            2 -> {
+                                designUpdater.setEnabled(false)
+                            }
+                        }
                     }
                 }
                 return true
@@ -107,6 +124,15 @@ class GameGLSurfaceView(
                 return true
             }
         })
+    }
+
+    fun notifyDesignsUpdated(updatedCount: Int, statusMessage: String) {
+        queueEvent {
+            val handle = nativeHandle
+            if (handle != 0L) {
+                NativeBridge.nativeOnDesignsUpdated(handle, updatedCount, statusMessage)
+            }
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

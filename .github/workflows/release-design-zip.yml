@@ -1,0 +1,116 @@
+# .github/workflows/release-design-zip.yml
+# Empaqueta únicamente los archivos de diseño (.lua y .txt) modificados y los publica
+# como un archivo .zip en GitHub Releases (https://github.com/LuisAlejandro544/Real-estrategia-/releases)
+# para que la app pueda descargarlos sin compilar ni instalar un nuevo .apk.
+
+name: Publicar Diseños (.lua / .txt) en Release
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'android/app/src/main/assets/gui/**/*.txt'
+      - 'android/app/src/main/assets/lua/**/*.lua'
+  workflow_dispatch:
+    inputs:
+      include_all:
+        description: 'Empaquetar todos los archivos de diseño si no hay cambios recientes'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  publish-design-zip:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio completo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Detectar archivos de diseño modificados (.lua y .txt)
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          ASSETS_PREFIX="android/app/src/main/assets"
+          LIST_FILE="$RUNNER_TEMP/design_files.txt"
+          : > "$LIST_FILE"
+
+          PATH_FILTERS=(
+            "${ASSETS_PREFIX}/gui/*.txt"
+            "${ASSETS_PREFIX}/gui/**/*.txt"
+            "${ASSETS_PREFIX}/lua/*.lua"
+            "${ASSETS_PREFIX}/lua/**/*.lua"
+          )
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.include_all }}" = "true" ]; then
+            find "${ASSETS_PREFIX}/gui" -type f -name '*.txt' >> "$LIST_FILE" || true
+            find "${ASSETS_PREFIX}/lua" -type f -name '*.lua' >> "$LIST_FILE" || true
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
+            git -c core.quotePath=false diff --name-only --diff-filter=ACMR "${{ github.event.before }}" "${{ github.sha }}" -- "${PATH_FILTERS[@]}" > "$LIST_FILE"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            git -c core.quotePath=false diff --name-only --diff-filter=ACMR HEAD~1 HEAD -- "${PATH_FILTERS[@]}" > "$LIST_FILE"
+          else
+            find "${ASSETS_PREFIX}/gui" -type f -name '*.txt' >> "$LIST_FILE" || true
+            find "${ASSETS_PREFIX}/lua" -type f -name '*.lua' >> "$LIST_FILE" || true
+          fi
+
+          REL_LIST="$RUNNER_TEMP/design_rel_files.txt"
+          : > "$REL_LIST"
+          while IFS= read -r filepath; do
+            [ -n "$filepath" ] || continue
+            [ -f "$filepath" ] || continue
+            rel="${filepath#${ASSETS_PREFIX}/}"
+            echo "$rel" >> "$REL_LIST"
+          done < "$LIST_FILE"
+
+          sort -u "$REL_LIST" -o "$REL_LIST"
+          FILE_COUNT=$(wc -l < "$REL_LIST" | tr -d ' ')
+          echo "count=$FILE_COUNT" >> "$GITHUB_OUTPUT"
+          echo "Archivos de diseño modificados ($FILE_COUNT):"
+          cat "$REL_LIST"
+
+      - name: Comprimir archivos modificados en .zip
+        if: steps.detect.outputs.count != '0'
+        id: pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          ZIP_NAME="territorio-austral-design-${GITHUB_RUN_NUMBER}-${SHORT_SHA}.zip"
+          TAG="design-${GITHUB_RUN_NUMBER}-${SHORT_SHA}"
+
+          (
+            cd android/app/src/main/assets
+            zip -q "$GITHUB_WORKSPACE/$ZIP_NAME" -@ < "$RUNNER_TEMP/design_rel_files.txt"
+          )
+
+          echo "zip_name=$ZIP_NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          unzip -l "$ZIP_NAME"
+
+      - name: Publicar .zip en GitHub Releases
+        if: steps.detect.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILES_MD=$(sed 's/^/- `/' "$RUNNER_TEMP/design_rel_files.txt" | sed 's/$/`/')
+          NOTES_FILE="$RUNNER_TEMP/release_notes.md"
+          {
+            echo "Actualización incremental de diseño (.lua / .txt) sin requerir nuevo APK."
+            echo ""
+            echo "### Archivos modificados incluidos (${{ steps.detect.outputs.count }})"
+            echo "$FILES_MD"
+          } > "$NOTES_FILE"
+
+          gh release create "${{ steps.pack.outputs.tag }}" "${{ steps.pack.outputs.zip_name }}" \
+            --title "Diseño ${{ steps.pack.outputs.short_sha }} (#${{ github.run_number }})" \
+            --notes-file "$NOTES_FILE"

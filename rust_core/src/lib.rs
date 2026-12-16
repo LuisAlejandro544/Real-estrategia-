@@ -14,6 +14,7 @@ pub mod mod_loader;
 pub mod parser_txt;
 pub mod renderer_gles3;
 pub mod ui_layout;
+pub mod ui_lua;
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -26,6 +27,7 @@ use crate::map_glb::{load_world_glb, LoadedWorldGlb};
 use crate::mod_loader::AssetRegistry;
 use crate::renderer_gles3::Gles3Renderer;
 use crate::ui_layout::UiLayoutState;
+use crate::ui_lua::UiLuaRenderer;
 
 const LOADING_TIPS: &[&str] = &[
     "Toca cualquier estado en el globo 3D para consultar su PIB, población y guarnición.",
@@ -52,6 +54,7 @@ struct BootProgress {
 pub struct EngineApp {
     shared: Option<Arc<Mutex<SharedEngineState>>>,
     lua: Option<LuaHost>,
+    ui_lua: UiLuaRenderer,
     loading_ui: UiLayoutState,
     boot_progress: Arc<Mutex<BootProgress>>,
     boot_started_at: Instant,
@@ -61,11 +64,18 @@ pub struct EngineApp {
     pending_tap: Option<(f32, f32)>,
     last_frame: Instant,
     day_accum_secs: f32,
+    initial_design_downloads: bool,
+    pending_design_sync: Option<(i32, String)>,
 }
 
 impl EngineApp {
-    pub unsafe fn new(gl: GlowContext, assets: AssetRegistry) -> Result<Self, String> {
+    pub unsafe fn new(
+        gl: GlowContext,
+        assets: AssetRegistry,
+        design_downloads_enabled: bool,
+    ) -> Result<Self, String> {
         let font_bytes = assets.read_bytes("fonts/ui_bold.ttf")?;
+        let ui_lua_src = assets.read_text("lua/ui_renderer.lua")?;
         let mut loading_ui = UiLayoutState::load_loading_only(&assets);
         loading_ui
             .bound_texts
@@ -79,6 +89,9 @@ impl EngineApp {
         loading_ui
             .bound_texts
             .insert("load_tip_text".into(), LOADING_TIPS[0].into());
+
+        let mut ui_lua = UiLuaRenderer::new(&ui_lua_src)?;
+        let _ = ui_lua.sync_layout_if_needed(&loading_ui);
 
         let renderer = unsafe { Gles3Renderer::new_minimal(gl, &font_bytes)? };
 
@@ -159,6 +172,7 @@ impl EngineApp {
         Ok(Self {
             shared: None,
             lua: None,
+            ui_lua,
             loading_ui,
             boot_progress,
             boot_started_at: Instant::now(),
@@ -168,6 +182,8 @@ impl EngineApp {
             pending_tap: None,
             last_frame: Instant::now(),
             day_accum_secs: 0.0,
+            initial_design_downloads: design_downloads_enabled,
+            pending_design_sync: None,
         })
     }
 
@@ -222,6 +238,46 @@ impl EngineApp {
             return;
         }
         self.pending_tap = Some((px, py));
+    }
+
+    pub fn consume_design_action(&mut self) -> i32 {
+        let Some(shared) = &self.shared else {
+            return 0;
+        };
+        let Ok(mut g) = shared.lock() else {
+            return 0;
+        };
+        let action = g.settings.pending_design_action;
+        g.settings.pending_design_action = 0;
+        action
+    }
+
+    pub fn on_designs_updated(&mut self, updated_count: i32, status_message: String) {
+        let Some(shared) = &self.shared else {
+            self.pending_design_sync = Some((updated_count, status_message));
+            return;
+        };
+
+        if let Ok(mut g) = shared.lock() {
+            g.settings.design_download_status = status_message;
+            if updated_count > 0 {
+                g.assets.scan_mods();
+                if let Ok(mut new_ui) = UiLayoutState::load_from_assets(&g.assets) {
+                    new_ui.active_screen = g.ui.active_screen.clone();
+                    new_ui.active_popup = g.ui.active_popup.clone();
+                    new_ui.bound_texts = g.ui.bound_texts.clone();
+                    g.ui = new_ui;
+                }
+                g.ui_renderer_dirty = true;
+            }
+        }
+
+        if let Some(lua) = &self.lua {
+            if updated_count > 0 {
+                let _ = lua.reload_scripts();
+            }
+            lua.sync_hud();
+        }
     }
 
     fn step_realtime_clock(&mut self) {
@@ -306,12 +362,21 @@ impl EngineApp {
                     unsafe { self.renderer.warmup_font() };
                     self.renderer.set_country_labels(payload.country_labels);
 
+                    let mut settings = RenderSettings::default();
+                    settings.design_downloads_enabled = self.initial_design_downloads;
+                    settings.design_download_status = if self.initial_design_downloads {
+                        "Aceptado • Comprobando diseños...".to_string()
+                    } else {
+                        "Denegado • Descargas desactivadas".to_string()
+                    };
+
                     let shared = Arc::new(Mutex::new(SharedEngineState {
                         assets: payload.assets,
                         world: payload.world,
                         ui: payload.ui,
                         camera: CameraTarget::default(),
-                        settings: RenderSettings::default(),
+                        settings,
+                        ui_renderer_dirty: false,
                     }));
                     match LuaHost::new(Arc::clone(&shared)) {
                         Ok(lua) => {
@@ -320,6 +385,9 @@ impl EngineApp {
                             self.lua = Some(lua);
                             self.gpu_finalized = true;
                             self.last_frame = Instant::now();
+                            if let Some((cnt, msg)) = self.pending_design_sync.take() {
+                                self.on_designs_updated(cnt, msg);
+                            }
                         }
                         Err(e) => {
                             self.boot_error = Some(e);
@@ -360,9 +428,16 @@ impl EngineApp {
     }
 
     pub unsafe fn render_frame(&mut self) {
+        let vw = self.renderer.width as f32;
+        let vh = self.renderer.height as f32;
+        let scale = (vh / 540.0).clamp(0.75, 2.5);
+        let time_s = self.boot_started_at.elapsed().as_secs_f32();
+
         if !self.poll_background_boot() {
+            let show_globe = self.loading_ui.current_shows_globe();
+            let ui_cmds = self.ui_lua.render_ui(&self.loading_ui, vw, vh, scale, time_s);
             unsafe {
-                self.renderer.render_frame(&self.loading_ui, None, false);
+                self.renderer.render_frame(show_globe, &ui_cmds, None, false);
             }
             return;
         }
@@ -382,7 +457,7 @@ impl EngineApp {
 
         self.step_realtime_clock();
 
-        let (ui_snapshot, selected_id, show_borders, palette_and_labels) = {
+        let (ui_snapshot, selected_id, show_borders, palette_and_labels, reload_ui_lua_src) = {
             let Some(shared) = &self.shared else {
                 return;
             };
@@ -405,21 +480,44 @@ impl EngineApp {
             } else {
                 None
             };
+            let reload_ui_lua_src = if g.ui_renderer_dirty {
+                g.ui_renderer_dirty = false;
+                g.assets.read_text("lua/ui_renderer.lua").ok()
+            } else {
+                None
+            };
             (
                 g.ui.clone(),
                 g.world.selected_prov_id,
                 g.settings.show_borders,
                 palette_and_labels,
+                reload_ui_lua_src,
             )
         };
+
+        if let Some(ui_src) = reload_ui_lua_src {
+            if let Err(e) = self.ui_lua.reload_script(&ui_src) {
+                log::error!("Error recargando lua/ui_renderer.lua: {e}");
+            } else {
+                self.ui_lua.force_resync();
+            }
+            if let Some(lua) = &self.lua {
+                if let Err(e) = lua.reload_scripts() {
+                    log::error!("Error recargando scripts Lua: {e}");
+                }
+            }
+        }
 
         if let Some((rgba, labels)) = palette_and_labels {
             unsafe { self.renderer.upload_palette(&rgba) };
             self.renderer.set_country_labels(labels);
         }
+
+        let show_globe = ui_snapshot.current_shows_globe();
+        let ui_cmds = self.ui_lua.render_ui(&ui_snapshot, vw, vh, scale, time_s);
         unsafe {
             self.renderer
-                .render_frame(&ui_snapshot, selected_id, show_borders);
+                .render_frame(show_globe, &ui_cmds, selected_id, show_borders);
         }
     }
 }
@@ -433,7 +531,7 @@ mod android_jni {
     use std::sync::OnceLock;
 
     use jni::objects::{JClass, JObject, JString};
-    use jni::sys::{jfloat, jint, jlong};
+    use jni::sys::{jboolean, jfloat, jint, jlong};
     use jni::JNIEnv;
 
     static LOG_INIT: OnceLock<()> = OnceLock::new();
@@ -544,6 +642,7 @@ mod android_jni {
         "gui/popup_event.txt",
         "gui/popup_pause.txt",
         "lua/ui_controller.lua",
+        "lua/ui_renderer.lua",
         "lua/ai_minor.lua",
         "lua/events.lua",
         "lua/world_gen.lua",
@@ -594,9 +693,11 @@ mod android_jni {
         _class: JClass,
         asset_manager: JObject,
         mods_dir: JString,
+        design_downloads_enabled: jboolean,
     ) -> jlong {
         ensure_android_logging();
 
+        let downloads_enabled = design_downloads_enabled != 0;
         let res = catch_unwind(AssertUnwindSafe(|| {
             let mgr_ptr = unsafe {
                 ndk_sys::AAssetManager_fromJava(env.get_native_interface(), asset_manager.as_raw())
@@ -619,7 +720,7 @@ mod android_jni {
 
             let gl = unsafe { GlowContext::from_loader_function(resolve_gl_proc) };
 
-            match unsafe { EngineApp::new(gl, registry) } {
+            match unsafe { EngineApp::new(gl, registry, downloads_enabled) } {
                 Ok(app) => Box::into_raw(Box::new(app)) as usize as jlong,
                 Err(err) => {
                     log::error!("Error inicializando EngineApp: {err}");
@@ -716,6 +817,43 @@ mod android_jni {
         let _ = catch_unwind(AssertUnwindSafe(|| {
             let app = unsafe { &mut *(handle as usize as *mut EngineApp) };
             app.on_zoom(scale);
+        }));
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_territorioaustral_game_NativeBridge_nativeConsumeDesignAction(
+        _env: JNIEnv,
+        _class: JClass,
+        handle: jlong,
+    ) -> jint {
+        if handle == 0 {
+            return 0;
+        }
+        let res = catch_unwind(AssertUnwindSafe(|| {
+            let app = unsafe { &mut *(handle as usize as *mut EngineApp) };
+            app.consume_design_action()
+        }));
+        res.unwrap_or(0)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_territorioaustral_game_NativeBridge_nativeOnDesignsUpdated(
+        mut env: JNIEnv,
+        _class: JClass,
+        handle: jlong,
+        updated_count: jint,
+        status_message: JString,
+    ) {
+        if handle == 0 {
+            return;
+        }
+        let msg = env
+            .get_string(&status_message)
+            .map(String::from)
+            .unwrap_or_else(|_| "Actualización procesada".to_string());
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let app = unsafe { &mut *(handle as usize as *mut EngineApp) };
+            app.on_designs_updated(updated_count, msg);
         }));
     }
 

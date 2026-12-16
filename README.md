@@ -6,14 +6,14 @@ Juego móvil de estrategia global en **tiempo real** para Android (`.apk`, compi
 
 - **Mapa mundial 3D cartográfico (`.glb` generado en Blender):** 4,198 estados/provincias reales en 235 países (`460` en Latinoamérica con definición `1:10m` y `3,738` estados en el resto del mundo), con elevación topográfica continua, sombreado orográfico, fronteras jerárquicas diferenciadas (internacionales, costeras y estatales), cuadrícula oceánica cada 15° y picking táctil exacto por GPU.
 - **Nombres de países adaptativos al zoom:** Los rótulos geográficos aparecen al alejar la cámara según la jerarquía y tamaño del país, adaptan su tipografía al nivel de zoom y se desvanecen suavemente al acercarse a los estados.
-- **Pantalla de carga asíncrona en segundo plano:** Abre al instante (`gui/screen_loading.txt`) con barra de progreso en tiempo real y consejos estratégicos mientras un hilo secundario carga estados, adyacencias, interfaces `.txt` y decodifica `world_map.glb`.
-- **Interfaz grand-strategy moddeable en `.txt`:** Renderizada directamente en OpenGL ES 3.0 con degradados, biseles 3D, marcos ornamentales dorados, cajas empotradas, divisores, alineación (`align`), medidores (`bar`) y centro de control de 2 columnas en Ajustes.
+- **Pantalla de carga asíncrona en segundo plano:** Abre al instante (`gui/screen_loading.txt`) con barra de progreso animada y consejos estratégicos mientras un hilo secundario carga estados, adyacencias, interfaces `.txt` y decodifica `world_map.glb`.
+- **Diseño de interfaz en Lua 5.5 + `.txt`:** La maquetación declarativa vive en `gui/*.txt` y `gui/theme.txt`, mientras que **Lua 5.5 (`lua/ui_renderer.lua`)** controla el acabado visual (esquinas redondeadas SDF, sombras difuminadas, degradados metálicos, biseles, escuadras doradas, barras animadas y velos modales) sobre un único lote OpenGL ES 3.0.
 - **Tiempo Real (Pausa + velocidades x1 a x5):** Simulación diaria continua en Rust con ticks mensuales hacia Lua para mantener fluidez en dispositivos móviles.
 - **Población real y Sistema de PIB:** Cada estado cuenta con población civil y PIB real distribuidos desde datos de Natural Earth; incluye modo de mapa de calor de PIB en OpenGL ES 3.0.
 - **Alianzas y Diplomacia completa:** Creación y ruptura de alianzas defensivas, pactos comerciales, misiones diplomáticas y llamado a aliados en guerra contra cualquiera de los 235 países.
 - **Modo "Presidentes y Mundo Aleatorio":** Generación procedural en Lua 5.5 (`lua/world_gen.lua`) de presidentes, partidos, rasgos con efecto real, escaños parlamentarios y alianzas iniciales.
 - **Parlamento y Árbol de Investigación Global:** Pantallas dedicadas (`gui/screen_parliament.txt`, `gui/screen_research.txt`) preparadas y enlazadas para próximas actualizaciones (marcadas como *Próximamente*).
-- **Arquitectura abierta a mods:** Cualquier archivo `.txt` o `.lua` puede sobreescribirse desde la carpeta `mods/` del teléfono y recargarse en vivo.
+- **Arquitectura abierta a mods:** Cualquier archivo `.txt` o `.lua` (incluidos `lua/ui_renderer.lua` y `gui/theme.txt`) puede sobreescribirse desde `mods/` en el teléfono y recargarse en caliente.
 
 ## Compilación del `.apk` (Sin necesidad de PC)
 

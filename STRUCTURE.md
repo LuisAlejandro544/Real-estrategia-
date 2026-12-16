@@ -16,9 +16,10 @@
 │       ├── map_glb.rs               # Lector del archivo binario world_map.glb
 │       ├── game_state.rs            # Estado global: 4,198 estados, PIB, alianzas, reloj y anclas CountryLabel
 │       ├── heavy_ai.rs              # IA pesada en Rust: pathfinding A* y coordinación de frentes
-│       ├── ui_layout.rs             # Cargador de theme.txt, carga rápida de loading, screen_*.txt, popup_*.txt y hit-test
-│       ├── lua_bridge.rs            # Integración Lua 5.5 (mlua) y API engine.* (incluye cámara, mods y ajustes)
-│       └── renderer_gles3.rs        # Shaders GLES 3.0, picking FBO, atlas TTF, etiquetas 3D adaptativas y widgets .txt
+│       ├── ui_layout.rs             # Cargador de theme.txt (colores + escalares), carga rápida de loading y hit-test
+│       ├── ui_lua.rs                # Puente Lua 5.5 para diseño UI (`lua/ui_renderer.lua`) y primitivas `draw.*`
+│       ├── lua_bridge.rs            # Integración Lua 5.5 (mlua) de gameplay/eventos y API engine.*
+│       └── renderer_gles3.rs        # Shaders GLES 3.0 (globo, picking FBO, atlas TTF, SDF redondeado/sombras y DrawCmds)
 ├── android/
 │   ├── build.gradle.kts             # Plugins Android/Kotlin
 │   ├── settings.gradle.kts          # Configuración de módulos Gradle
@@ -37,6 +38,6 @@
 │               ├── data/                    # provinces.txt, adjacency.txt, world_countries.txt
 │               ├── common/                  # nations.txt, units.txt, buildings.txt, name_pools.txt
 │               ├── gui/                     # theme.txt, manifest.txt, screen_loading.txt, screen_*.txt, popup_*.txt
-│               └── lua/                     # ui_controller.lua, ai_minor.lua, events.lua, world_gen.lua, parliament.lua, research.lua
+│               └── lua/                     # ui_renderer.lua, ui_controller.lua, ai_minor.lua, events.lua, world_gen.lua, parliament.lua, research.lua
 └── src/App.tsx                      # Vista web mínima ("Hello World") requerida por el entorno
 ```
