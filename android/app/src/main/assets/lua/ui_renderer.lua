@@ -2,7 +2,8 @@
 -- Motor visual declarativo en Lua 5.5 para renderizar las pantallas y popups `.txt`.
 -- Lee `UI_THEME`, `UI_SCALARS`, `UI_SCREENS` y `UI_POPUPS` sincronizados desde los `.txt`,
 -- y emite primitivas OpenGL ES 3.0 (esquinas redondeadas SDF, sombras suaves, degradados,
--- biseles, adornos dorados, barras animadas y tipografía UTF-8).
+-- biseles, adornos dorados, imágenes WebP sin pérdida, banderas de 235 países,
+-- barras animadas y tipografía UTF-8).
 
 local function clamp(v, lo, hi)
     if v < lo then return lo end
@@ -64,90 +65,48 @@ local function draw_corner_ornaments(x, y, w, h, arm, thick, col)
     draw.rounded_rect(x + w - off - dot, y + h - off - dot, dot, dot, dot * 0.45, dot_col)
 end
 
-local function draw_helmet_icon(px, py, pw, ph, scale, time_s)
-    -- Insignia cuadrada/redondeada contenedora con fondo empotrado y borde dorado/bronce
+local function draw_webp_badge(asset_path, px, py, pw, ph, scale, bcol)
     local box_rad = math.max(4.0, 6.0 * scale)
     draw.shadow(px + 1.0 * scale, py + 2.0 * scale, pw, ph, box_rad, 4.5 * scale, { 0.0, 0.0, 0.02, 0.42 })
     draw.rounded_grad(px, py, pw, ph, box_rad, { 0.09, 0.13, 0.19, 0.98 }, { 0.05, 0.08, 0.12, 0.98 })
-    draw.rounded_border(px, py, pw, ph, box_rad, 1.5 * scale, { 0.78, 0.65, 0.28, 0.85 })
+    draw.rounded_border(px, py, pw, ph, box_rad, 1.5 * scale, bcol or color_of("border_gold"))
 
-    -- Tamaño proporcional cuadrado centrado para que el casco nunca se deforme
-    local s = math.min(pw, ph) * 0.78
-    local cx = px + pw * 0.50
-    local cy = py + ph * 0.53
+    local pad = math.max(3.0, 4.5 * scale)
+    local side = math.max(8.0, math.min(pw - pad * 2.0, ph - pad * 2.0))
+    local ix = px + (pw - side) * 0.5
+    local iy = py + (ph - side) * 0.5
+    draw.image(asset_path, ix, iy, side, side)
+end
 
-    -- Halo sutil tras el casco
-    draw.rounded_rect(cx - s * 0.44, cy - s * 0.44, s * 0.88, s * 0.88, s * 0.44, { 0.22, 0.30, 0.22, 0.22 })
+local function draw_country_flag(w, px, py, pw, ph, scale, bcol)
+    local iso = ""
+    if w.bind and w.bind ~= "" then
+        if string.sub(w.bind, 1, 4) == "iso:" then
+            iso = string.sub(w.bind, 5)
+        else
+            iso = draw.get_bound(w.bind, "")
+        end
+    end
 
-    -- Sombra interior debajo del casco
-    draw.rounded_rect(cx - s * 0.41, cy - s * 0.31, s * 0.86, s * 0.56, s * 0.36, { 0.0, 0.0, 0.0, 0.42 })
+    -- Encuadre proporcional ~3:2 (celda del atlas 1088x720 -> 63x43 px)
+    local aspect = 1.465
+    local fw = pw
+    local fh = fw / aspect
+    if fh > ph then
+        fh = ph
+        fw = fh * aspect
+    end
+    local fx = px + (pw - fw) * 0.5
+    local fy = py + (ph - fh) * 0.5
+    local rad = math.max(2.0, 2.8 * scale)
 
-    -- Cúpula principal del casco de combate (verde oliva acero con degradado)
-    local dome_w = s * 0.76
-    local dome_h = s * 0.54
-    local dome_x = cx - dome_w * 0.50
-    local dome_y = cy - s * 0.37
-    local dome_rad = dome_w * 0.44
-    draw.rounded_grad(
-        dome_x, dome_y, dome_w, dome_h, dome_rad,
-        { 0.39, 0.50, 0.33, 1.0 },
-        { 0.19, 0.27, 0.17, 1.0 }
-    )
-    draw.rounded_border(dome_x, dome_y, dome_w, dome_h, dome_rad, math.max(1.2, 1.3 * scale), { 0.62, 0.72, 0.52, 0.92 })
-
-    -- Brillo metálico en la parte superior izquierda de la cúpula
-    draw.rounded_rect(
-        cx - dome_w * 0.30, dome_y + dome_h * 0.13,
-        dome_w * 0.36, dome_h * 0.14,
-        dome_h * 0.07,
-        { 0.82, 0.90, 0.74, 0.34 }
-    )
-
-    -- Banda táctica horizontal e insignia dorada frontal de Infantería
-    local band_y = dome_y + dome_h * 0.56
-    local band_h = math.max(2.0, s * 0.075)
-    draw.rect(dome_x + dome_w * 0.05, band_y, dome_w * 0.90, band_h, { 0.14, 0.19, 0.13, 0.92 })
-    local pulse = 0.88 + 0.10 * math.sin(time_s * 2.4)
-    local crest_w = s * 0.15
-    local crest_h = s * 0.17
-    draw.rounded_grad(
-        cx - crest_w * 0.5, band_y - crest_h * 0.42,
-        crest_w, crest_h,
-        crest_w * 0.28,
-        { 0.96 * pulse, 0.82 * pulse, 0.34, 1.0 },
-        { 0.72, 0.54, 0.16, 1.0 }
-    )
-
-    -- Visera / ala ensanchada del casco
-    local brim_w = s * 0.92
-    local brim_h = s * 0.155
-    local brim_x = cx - brim_w * 0.50
-    local brim_y = dome_y + dome_h - brim_h * 0.56
-    local brim_rad = brim_h * 0.48
-    draw.rounded_grad(
-        brim_x, brim_y, brim_w, brim_h, brim_rad,
-        { 0.44, 0.55, 0.37, 1.0 },
-        { 0.16, 0.23, 0.15, 1.0 }
-    )
-    draw.rounded_border(brim_x, brim_y, brim_w, brim_h, brim_rad, math.max(1.1, 1.15 * scale), { 0.70, 0.79, 0.58, 0.90 })
-
-    -- Sombra del interior bajo la visera (zona del rostro)
-    draw.rounded_rect(
-        cx - s * 0.30, brim_y + brim_h * 0.74,
-        s * 0.60, s * 0.14,
-        s * 0.05,
-        { 0.04, 0.06, 0.08, 0.88 }
-    )
-
-    -- Correas laterales y hebilla del barboquejo
-    local strap_w = math.max(2.0, s * 0.075)
-    local strap_h = s * 0.20
-    local strap_y = brim_y + brim_h * 0.68
-    local leather = { 0.38, 0.25, 0.14, 0.96 }
-    draw.rounded_rect(cx - s * 0.26, strap_y, strap_w, strap_h, strap_w * 0.4, leather)
-    draw.rounded_rect(cx + s * 0.26 - strap_w, strap_y, strap_w, strap_h, strap_w * 0.4, leather)
-    draw.rounded_rect(cx - s * 0.25, strap_y + strap_h - strap_w * 0.85, s * 0.50, strap_w * 0.85, strap_w * 0.4, leather)
-    draw.rounded_rect(cx - s * 0.07, strap_y + strap_h - strap_w * 1.15, s * 0.14, strap_w * 1.25, strap_w * 0.3, { 0.86, 0.72, 0.30, 1.0 })
+    draw.shadow(fx + 1.0 * scale, fy + 2.0 * scale, fw, fh, rad, 4.0 * scale, { 0.0, 0.0, 0.02, 0.48 })
+    if iso ~= "" then
+        draw.flag(iso, fx, fy, fw, fh, 1.0)
+    else
+        draw.rounded_grad(fx, fy, fw, fh, rad, { 0.14, 0.20, 0.28, 0.95 }, { 0.08, 0.12, 0.18, 0.95 })
+    end
+    draw.rounded_border(fx - 0.5, fy - 0.5, fw + 1.0, fh + 1.0, rad, math.max(1.2, 1.4 * scale), bcol or color_of("border_gold"))
 end
 
 local function draw_politic_emblem(px, py, pw, ph, scale, time_s)
@@ -188,9 +147,15 @@ local function render_panel(w, vw, vh, scale, time_s)
     local bcol = w.border and color_of(w.border) or nil
     local frame = w.frame or "auto"
 
-    -- 0. Iconos y emblemas vectoriales SDF
+    -- 0. Imágenes WebP sin pérdida, banderas nacionales y emblemas
     if frame == "icon_helmet" then
-        draw_helmet_icon(px, py, pw, ph, scale, time_s)
+        draw_webp_badge("icons/infantry_helmet.webp", px, py, pw, ph, scale, bcol)
+        return
+    elseif string.sub(frame, 1, 4) == "img:" then
+        draw_webp_badge(string.sub(frame, 5), px, py, pw, ph, scale, bcol)
+        return
+    elseif frame == "flag" then
+        draw_country_flag(w, px, py, pw, ph, scale, bcol)
         return
     elseif frame == "emblem_politic" then
         draw_politic_emblem(px, py, pw, ph, scale, time_s)

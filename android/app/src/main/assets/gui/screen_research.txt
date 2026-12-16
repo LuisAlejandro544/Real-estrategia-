@@ -8,8 +8,9 @@ screen = {
     panel = { id = "res_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" }
     panel = { id = "res_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.11 style = "bg_header" border = "border_bronze" }
 
-    label = { id = "res_title" x = 0.06 y = 0.065 w = 0.62 h = 0.05 text = "ÁRBOL DE INVESTIGACIÓN GLOBAL (PRÓXIMAMENTE)" size = 21 color = "text_gold" align = "left" }
-    button = { id = "res_back" x = 0.78 y = 0.055 w = 0.16 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
+    flag   = { id = "res_player_flag" x = 0.048 y = 0.056 w = 0.060 h = 0.076 bind = "hud_player_flag" border = "border_gold" }
+    label  = { id = "res_title" x = 0.120 y = 0.065 w = 0.62 h = 0.05 text = "ÁRBOL DE INVESTIGACIÓN GLOBAL (PRÓXIMAMENTE)" size = 20 color = "text_gold" align = "left" }
+    button = { id = "res_back"  x = 0.780 y = 0.055 w = 0.16 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
 
     panel = { id = "res_branches" x = 0.06 y = 0.19 w = 0.42 h = 0.71 style = "bg_card" border = "border_bronze" }
     label = { id = "res_br_hdr" x = 0.08 y = 0.215 w = 0.38 h = 0.05 text = "RAMAS TECNOLÓGICAS GLOBALES" size = 16 color = "text_gold" align = "left" }

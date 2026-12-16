@@ -3,8 +3,8 @@
 //! Propósito y lógica:
 //! Representación en memoria de la interfaz declarativa cargada desde `gui/theme.txt`,
 //! `gui/manifest.txt`, `gui/screen_*.txt` y `gui/popup_*.txt`.
-//! Permite que Lua 5.5 actualice textos dinámicos (`bind`), cambie de pantalla o popup
-//! y que OpenGL ES 3.0 dibuje y detecte toques táctiles sin lógica UI en Kotlin.
+//! Permite que Lua 5.5 actualice textos e insignias dinámicas (`bind` para texto, banderas e imágenes WebP),
+//! cambie de pantalla o popup y que OpenGL ES 3.0 dibuje y detecte toques táctiles sin lógica UI en Kotlin.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -78,6 +78,7 @@ pub enum UiWidget {
         style: String,
         border: Option<String>,
         frame: String,
+        bind: Option<String>,
     },
     Label {
         id: String,
@@ -261,7 +262,6 @@ impl UiLayoutState {
                         }
                     }
                 }
-                // Si el toque cae dentro de una tarjeta del popup, bloquear propagación al mapa
                 for w in &pop.widgets {
                     if let UiWidget::Panel { x, y, w: pw, h: ph, .. } = w {
                         if nx >= *x && nx <= *x + *pw && ny >= *y && ny <= *y + *ph {
@@ -312,6 +312,42 @@ fn parse_screen_block(entries: &[TxtEntry]) -> UiScreen {
                 style: block_str(blk, "style").unwrap_or("bg_panel").to_string(),
                 border: block_str(blk, "border").map(|s| s.to_string()),
                 frame: block_str(blk, "frame").unwrap_or("auto").to_string(),
+                bind: block_get(blk, "bind").and_then(|v| v.as_atom()).map(|s| s.to_string()),
+            }),
+            "image" => {
+                let asset = block_str(blk, "src")
+                    .or_else(|| block_str(blk, "frame"))
+                    .unwrap_or("icons/infantry_helmet.webp");
+                let frame = if asset.starts_with("img:") {
+                    asset.to_string()
+                } else {
+                    format!("img:{asset}")
+                };
+                widgets.push(UiWidget::Panel {
+                    id: block_str(blk, "id").unwrap_or("").to_string(),
+                    x: block_f32(blk, "x", 0.0),
+                    y: block_f32(blk, "y", 0.0),
+                    w: block_f32(blk, "w", 0.08),
+                    h: block_f32(blk, "h", 0.12),
+                    style: block_str(blk, "style").unwrap_or("bg_badge").to_string(),
+                    border: block_str(blk, "border").map(|s| s.to_string()),
+                    frame,
+                    bind: block_get(blk, "bind").and_then(|v| v.as_atom()).map(|s| s.to_string()),
+                });
+            }
+            "flag" => widgets.push(UiWidget::Panel {
+                id: block_str(blk, "id").unwrap_or("").to_string(),
+                x: block_f32(blk, "x", 0.0),
+                y: block_f32(blk, "y", 0.0),
+                w: block_f32(blk, "w", 0.06),
+                h: block_f32(blk, "h", 0.08),
+                style: block_str(blk, "style").unwrap_or("bg_badge").to_string(),
+                border: Some(block_str(blk, "border").unwrap_or("border_gold").to_string()),
+                frame: "flag".to_string(),
+                bind: block_get(blk, "bind")
+                    .and_then(|v| v.as_atom())
+                    .map(|s| s.to_string())
+                    .or_else(|| block_str(blk, "iso").map(|s| format!("iso:{s}"))),
             }),
             "label" => widgets.push(UiWidget::Label {
                 id: block_str(blk, "id").unwrap_or("").to_string(),

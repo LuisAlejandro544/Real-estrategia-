@@ -10,27 +10,25 @@
    - Cada vértice codifica el `province_id` de 16 bits (`R + G*256`), elevación continua `geo_elevation(lon, lat)` con normales topográficas por diferencias finitas y una red deduplicada de fronteras jerárquicas (`1.0` internacional, `0.6` costa, `0.25` estatal).
    - `renderer_gles3.rs` consulta una textura `128x64` RGBA8 (`8,192` entradas) vía `texelFetch` en `#version 300 es`, pinta el océano con cuadrícula de 15° protegida contra saltos en el antimeridiano (`fwidth(lon) > 10.0`) y resuelve picking exacto en un FBO offscreen.
 
-2. **Renderizado UI en Lua 5.5 + `.txt` con Shader SDF en OpenGL ES 3.0:**
-   - `ui_layout.rs` parsea `gui/theme.txt` (colores RGBA + escalares como `panel_radius`, `button_radius`, `shadow_blur`) y `gui/*.txt` con un contador de revisión (`UiLayoutState::revision`).
-   - `ui_lua.rs` (`UiLuaRenderer`) sincroniza las tablas `UI_THEME`, `UI_SCALARS`, `UI_SCREENS` y `UI_POPUPS` en una VM dedicada de **Lua 5.5** solo cuando cambia la revisión, y ejecuta `lua/ui_renderer.lua` (`on_render_ui`) cada frame para emitir primitivas `draw.*` (`rect`, `grad_rect`, `rounded_rect`, `rounded_grad`, `shadow`, `rounded_border`, `text_center`, `text_wrapped`). Además soporta sobrescritura dinámica de estilo por widget (`style_<id>`) desde `ui_controller.lua` para resaltar selecciones activas (como unidades en reclutamiento o toggles en Ajustes).
-   - `renderer_gles3.rs` ejecuta el `UI_VS` / `UI_FS` unificado (12 floats por vértice) que dibuja cajas redondeadas SDF, sombras suaves reales, bordes anti-aliased y texto UTF-8 en orden estricto de pintado con un único draw call por frame.
-   - Al recargar mods desde Ajustes, Gestor de Mods (`engine.reload_mods()`) o tras descargar un `.zip` de diseños, `ui_renderer_dirty` recarga en caliente `gui/*.txt`, `lua/ui_renderer.lua` y los scripts de `LuaHost`.
+2. **Presets Gráficos (Patata a Max) y Post-Procesado Cinemático en FBO:**
+   - `lua_bridge.rs` define `GraphicsQuality` (`Potato`, `UltraLow`, `Low`, `Medium`, `High`, `Max`) con escalado de resolución offscreen (`0.55x` a `1.0x`) y el uniforme `u_quality` (`0..5`) en `MAP_FS`, degradando suavemente a sombreado rápido en `Patata` y activando micro-olas oceánicas, cumbres nevadas y Fresnel especular completo en `Max`.
+   - Cuando `cinematic_filter` está activo (automático al seleccionar `Max` o conmutable manualmente en Ajustes), el globo 3D se renderiza a `scene_fbo`/`scene_tex` y pasa por `POST_FS`: Bloom radial de 12 muestras, aberración cromática sutil en bordes, tone mapping **ACES Filmic**, gradación cartográfica cálida y viñeta. Las etiquetas, marcadores de batallones y UI 2D se dibujan después en resolución nativa para mantener nitidez total.
 
-3. **Carga Asíncrona en Segundo Plano y Etiquetas Geográficas:**
-   - `EngineApp::new` inicializa shaders mínimos, `FontAtlas`, `UiLuaRenderer` y `gui/screen_loading.txt` en el hilo OpenGL para mostrar el primer frame en milisegundos.
-   - Un hilo secundario (`std::thread::spawn`) escanea `mods/`, parsea `gui/*.txt`, construye `WorldState` (4,198 estados + adyacencias + centroides metropolitanos `CountryLabel`) y decodifica `models/world_map.glb`.
-   - `Gles3Renderer::draw_country_labels()` proyecta los nombres de países entre la pasada 3D y la UI 2D de Lua, filtrando horizonte/colisiones y escalando según `cam_dist` hasta desvanecerse en zoom cercano.
+3. **Iconografía WebP sin Pérdida y Atlas de 235 Banderas:**
+   - `icons/infantry_helmet.webp` e `icons/flags_atlas.webp` (`1088x720`, generado por `scripts/build_flags_atlas.py` junto con `data/flags_uv.txt`) están comprimidos en **WebP lossless** y almacenados sin recompresión en el `.apk` (`androidResources.noCompress` incluye `"webp"`).
+   - `renderer_gles3.rs` los decodifica en Rust mediante `image-webp` (`0.2`, pure Rust MIT/Apache-2.0) y los vincula a `TEXTURE1` (`u_helmet_tex`) y `TEXTURE2` (`u_flags_tex`) dentro del mismo shader unificado `UI_FS` (`mode = -2.0` y `-3.0`), conservando un único draw call para la UI Lua.
 
-4. **Bucle en Tiempo Real y Separación Rust / Lua 5.5:**
-   - Rust avanza los días de simulación (`step_day()`) según `dt` y velocidad (`x1` a `x5`, o `is_paused`).
-   - La lógica de juego en `LuaHost` (`ui_controller.lua`, `ai_minor.lua`, `events.lua`, `world_gen.lua`) solo se ejecuta bajo demanda (toques, selección de estado y cada mes simulado).
+4. **Sistema de Batallones, Marchas en Tiempo Real e IA Realista:**
+   - `game_state.rs` modela guarniciones por estado en **Batallones (`battalions`, ~800 efectivos)** con `seed_initial_battalions()` en los hubs principales y órdenes de movimiento `MarchOrder` interpoladas día a día (`advance_march_orders_one_day()`) según terreno (`hop_days_for_terrain`) y combate al llegar (`resolve_battalion_entry()`).
+   - El jugador puede pulsar `"MOVER BATALLONES DESDE AQUÍ"` (`engine.set_march_origin`) y tocar cualquier destino en el globo para trazar y ejecutar una marcha en tiempo real; `draw_battalion_markers()` proyecta rutas punteadas, barras de progreso, banderas y contadores sobre el globo.
+   - `compute_recruitment_hubs(iso)` y `ai_recruit_realistic()` restringen el reclutamiento de la IA exclusivamente a la capital y hasta 1–2 urbes clave según el tamaño/PIB del país, evitando spam en provincias rurales y respetando `realistic_battalion_cap()`.
 
-5. **Sin Fallbacks en Kotlin y Split de ABIs Debug:**
-   - Kotlin únicamente inicializa `GLSurfaceView(EGLContextClientVersion = 3)` (cargando GLES3/EGL desde Rust vía `dlopen`), crea `mods/`, gestiona la descarga asíncrona de diseños con corrutinas (`DesignUpdater.kt`) y reenvía gestos/AAssetManager por JNI.
-   - `android/app/build.gradle.kts` exige `minSdk = 26`, compila Rust vía `cargo-ndk` únicamente para `arm64-v8a` y `armeabi-v7a` (omitiendo `x86_64`) y el workflow `.github/workflows/build-apk.yml` es **manual (`workflow_dispatch`)** para generar APKs **Debug** separados por arquitectura.
+5. **Renderizado UI en Lua 5.5 + `.txt` con Shader SDF en OpenGL ES 3.0:**
+   - `ui_layout.rs` parsea `gui/theme.txt` y `gui/*.txt` (incluyendo bloques/frames `img:<ruta>` y `flag` con `bind`/`iso`) con un contador de revisión (`UiLayoutState::revision`).
+   - `ui_lua.rs` (`UiLuaRenderer`) sincroniza `UI_THEME`, `UI_SCALARS`, `UI_SCREENS` y `UI_POPUPS` en **Lua 5.5** y ejecuta `lua/ui_renderer.lua` (`on_render_ui`) cada frame emitiendo primitivas `draw.*` (`rect`, `grad_rect`, `rounded_rect`, `rounded_grad`, `shadow`, `rounded_border`, `image`, `flag`, `text_center`, `text_wrapped`).
+   - Al recargar mods (`engine.reload_mods()`) o tras descargar un `.zip` de diseños, `ui_renderer_dirty` recarga en caliente `gui/*.txt`, `lua/ui_renderer.lua` y `LuaHost`.
 
-6. **Actualizaciones Incrementales de Diseño (`.lua` / `.txt`) vía GitHub Releases:**
-   - `.github/workflows/release-design-zip.yml` se activa automáticamente en `push` cuando cambian archivos bajo `android/app/src/main/assets/gui/**/*.txt` o `lua/**/*.lua` (y también permite ejecución manual con `workflow_dispatch`).
-   - El workflow calcula el `git diff` y empaqueta **exclusivamente los archivos modificados** (sin el prefijo `android/app/src/main/assets/`) dentro de un `.zip` publicado en `https://github.com/LuisAlejandro544/Real-estrategia-/releases` con etiqueta `design-<run>-<sha>`.
-   - En el teléfono, `DesignUpdater.kt` (OkHttp + Kotlin Coroutines en `Dispatchers.IO`) consulta la API de GitHub Releases cuando el ajuste está aceptado (por defecto `true` en APK Debug vía `BuildConfig.DEBUG` y `false` en Release, modificable en `gui/screen_settings.txt`).
-   - Solo descarga releases `design-*` posteriores a `BuildConfig.BUILD_TIME_EPOCH_MS` que aún no hayan sido aplicados, los extrae en orden cronológico dentro de `mods/` con protección Zip Slip y llama por JNI a `nativeOnDesignsUpdated` para recargar en caliente la UI y scripts Lua sin reiniciar ni reinstalar el APK.
+6. **Sin Fallbacks en Kotlin, Split de ABIs y Diseños OTA:**
+   - Kotlin únicamente inicializa `GLSurfaceView(EGLContextClientVersion = 3)` (cargando GLES3/EGL desde Rust vía `dlopen`), crea `mods/`, gestiona `DesignUpdater.kt` con OkHttp + Coroutines y reenvía gestos/AAssetManager por JNI.
+   - `.github/workflows/build-apk.yml` es manual (`workflow_dispatch`) para generar APKs Debug (`arm64-v8a` y `armeabi-v7a`).
+   - `.github/workflows/release-design-zip.yml` empaqueta únicamente los `.txt`/`.lua` modificados en Releases `design-*`; los cambios de código Rust o assets binarios nuevos (`.webp`, `.glb`) sí requieren compilar un `.apk` nuevo.

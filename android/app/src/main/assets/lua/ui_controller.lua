@@ -1,5 +1,7 @@
 -- lua/ui_controller.lua
--- Controlador principal de interfaz, tiempo real, alianzas, modo aleatorio, Parlamento e Investigación (Lua 5.5).
+-- Controlador principal de interfaz, tiempo real, batallones y marchas en el mapa,
+-- banderas nacionales, presets gráficos (Patata a Max + Filtro Cinemático),
+-- alianzas, modo aleatorio, Parlamento e Investigación (Lua 5.5).
 
 local UI = {}
 
@@ -19,7 +21,7 @@ UI.mods_feedback = "Motor activo: " .. _VERSION .. " integrado en Rust vía mlua
 local DEFAULT_UNITS = {
     infantry = {
         id = "infantry",
-        name = "División de Infantería",
+        name = "Batallón de Infantería",
         cost_gold = 140,
         cost_manpower = 450,
         attack = 12,
@@ -60,13 +62,40 @@ end
 local function refresh_hud()
     local player = engine.get_player_summary()
     if player then
+        local bats = player.total_battalions or player.total_divisions or 0
+        local eff_troops = player.effective_troops or (bats * 800)
+        local active_marches = player.active_marches or 0
+
+        engine.set_ui_text("hud_player_flag", player.iso)
         engine.set_ui_text("hud_nation_name", player.short_name)
         engine.set_ui_text("hud_treasury", string.format("Tesoro: %d (+%d/mes)", player.treasury, player.net_income))
         engine.set_ui_text("hud_gdp_pop", string.format("PIB: %s | Pob: %s", format_gdp(player.gdp_md), format_pop(player.population)))
-        engine.set_ui_text("hud_manpower", string.format("Reclutas: %s", format_pop(player.manpower)))
+        engine.set_ui_text("hud_manpower", string.format("Reclutas: %s | %d bat.", format_pop(player.manpower), bats))
         local speed_txt = player.is_paused and "PAUSA" or ("x" .. tostring(player.speed))
         engine.set_ui_text("hud_clock_date", string.format("%s • %s", player.date_label, speed_txt))
         engine.set_ui_text("btn_pause_label", player.is_paused and "REANUDAR" or "PAUSA")
+
+        local has_origin = (player.march_origin_prov_id or 0) > 0
+        if has_origin then
+            engine.set_ui_text("hud_march_status", string.format(
+                "MARCHA DESDE %s: Toca un estado destino en el mapa",
+                player.march_origin_name or "origen"
+            ))
+            engine.set_ui_text("style_btn_cancel_march", "bg_button_danger")
+            engine.set_ui_text("btn_cancel_march_txt", "CANCELAR")
+        else
+            local notice = player.military_notice
+            if notice and notice ~= "" then
+                engine.set_ui_text("hud_march_status", notice)
+            else
+                engine.set_ui_text("hud_march_status", string.format(
+                    "Fuerza activa: %d bat. (~%s efec.) • En marcha: %d",
+                    bats, format_pop(eff_troops), active_marches
+                ))
+            end
+            engine.set_ui_text("style_btn_cancel_march", "bg_button")
+            engine.set_ui_text("btn_cancel_march_txt", "LIMPIAR")
+        end
 
         local prov = engine.get_selected_province()
         local deploy_target = player.capital_name or "Capital"
@@ -77,8 +106,8 @@ local function refresh_hud()
         end
 
         engine.set_ui_text("military_summary", string.format(
-            "Líder: %s\nRasgo: %s\nDivisiones: %d | Poder total: %d\nTesoro: %d Oro | Reclutas: %s\nDespliegue: %s%s",
-            player.president_name, player.trait_label, player.total_divisions, player.total_power,
+            "Líder: %s\nRasgo: %s\nBatallones: %d (~%s efec.) | Poder: %d\nTesoro: %d Oro | Reclutas: %s\nDespliegue: %s%s",
+            player.president_name, player.trait_label, bats, format_pop(eff_troops), player.total_power,
             player.treasury, format_pop(player.manpower), deploy_target, deploy_note
         ))
 
@@ -95,23 +124,26 @@ local function refresh_hud()
 
         engine.set_ui_text("mil_selected_unit_title", "• " .. u.name)
         engine.set_ui_text("mil_selected_unit_stats", string.format(
-            "Unitario: %d Oro • %d Rec.\nAtaque: %d | Defensa: %d | Vel: %d\nTerreno: Estándar global\nEstado: %s",
+            "Unitario: %d Oro • %d Rec. (~800 efec.)\nAtaque: %d | Defensa: %d | Vel: %d\nTerreno: Estándar global\nEstado: %s",
             u.cost_gold, u.cost_manpower, u.attack, u.defense, u.speed, status_txt
         ))
-        engine.set_ui_text("mil_confirm_btn_text", string.format("CONFIRMAR: %dx INFANTERÍA", qty))
+        engine.set_ui_text("mil_confirm_btn_text", string.format(
+            qty == 1 and "CONFIRMAR: %dx BATALLÓN" or "CONFIRMAR: %dx BATALLONES",
+            qty
+        ))
         engine.set_ui_text("mil_recruit_feedback", UI.military_feedback)
 
         engine.set_ui_text("style_rec_inf", "bg_button_active")
-        engine.set_ui_text("btn_unit_infantry", "• Infantería [ACTIVA]")
+        engine.set_ui_text("btn_unit_infantry", "• Batallón de Infantería [ACTIVO]")
         engine.set_ui_text("mil_infantry_subtitle", string.format(
-            "Infantería regular de línea.\n%d Oro y %d Reclutas por división.",
+            "Batallón regular de línea (~800 efectivos).\n%d Oro y %d Reclutas por batallón.",
             u.cost_gold, u.cost_manpower
         ))
 
         for _, q in ipairs({ 1, 3, 5 }) do
             local active = (qty == q)
             engine.set_ui_text("style_btn_qty_" .. q, active and "bg_button_active" or "bg_button")
-            engine.set_ui_text("btn_qty_" .. q .. "_text", active and (q .. "x [OK]") or (q .. "x Div."))
+            engine.set_ui_text("btn_qty_" .. q .. "_text", active and (q .. "x [OK]") or (q .. "x Bat."))
         end
 
         engine.set_ui_text("mil_order_summary", string.format(
@@ -119,8 +151,8 @@ local function refresh_hud()
             u.name, qty, total_gold, total_mp, u.attack * qty, deploy_target
         ))
         engine.set_ui_text("mil_hint_text",
-            "1. Revisa la ficha de Infantería y elige 1x, 3x o 5x.\n" ..
-            "2. Pulsa CONFIRMAR a la izquierda para desplegar.")
+            "1. Revisa la ficha del Batallón y elige 1x, 3x o 5x.\n" ..
+            "2. Pulsa CONFIRMAR a la izquierda para desplegar en el mapa.")
 
         engine.set_ui_text("economy_summary", string.format(
             "PIB Nacional: %s\nPoblación Civil: %s\nIngresos fiscales/mes: +%d Oro\nMantenimiento: -%d Oro | Neto: +%d Oro",
@@ -135,6 +167,7 @@ local function refresh_hud()
 
     local sel_ns = engine.get_nation_info(UI.selected_nation_iso)
     if sel_ns then
+        engine.set_ui_text("selected_nation_flag", sel_ns.iso)
         engine.set_ui_text("selected_nation_title", "Nación: " .. sel_ns.name)
         engine.set_ui_text("selected_nation_stats", string.format(
             "PIB: %s | Pob: %s | Estados: %d\nPresidente: %s",
@@ -145,19 +178,24 @@ local function refresh_hud()
 
     local prov = engine.get_selected_province()
     if prov then
+        local p_bats = prov.battalions or prov.divisions or 0
+        engine.set_ui_text("prov_popup_flag", prov.owner_iso)
         engine.set_ui_text("selected_province_summary", string.format("Estado activo: %s (%s)", prov.name, prov.owner_name))
         engine.set_ui_text("prov_popup_name", prov.name)
         engine.set_ui_text("prov_popup_owner", string.format("País: %s • Terreno: %s", prov.owner_name, prov.terrain))
         engine.set_ui_text("prov_popup_stats", string.format(
-            "Población: %s | PIB Estatal: %s\nImpuesto: %d | Guarnición: %d div. | Edif: %d",
-            format_pop(prov.population), format_gdp(prov.gdp_md), prov.base_tax, prov.divisions, prov.buildings
+            "Población: %s | PIB Estatal: %s\nGuarnición: %d bat. (~%s efec.) | Edif: %d",
+            format_pop(prov.population), format_gdp(prov.gdp_md), p_bats, format_pop(p_bats * 800), prov.buildings
         ))
+        local can_origin = (player and prov.owner_iso == player.iso and p_bats > 0)
+        engine.set_ui_text("style_pp_btn_origin", can_origin and "bg_button_active" or "bg_button")
     end
 
     local target = engine.get_nation_info(UI.diplo_target_iso)
     if target then
         local rel = engine.get_relation(UI.diplo_target_iso)
         local state_lbl = rel.at_war and "EN GUERRA" or (rel.allied and "ALIADO" or (rel.trade and "Pacto Comercial" or "Neutral"))
+        engine.set_ui_text("diplo_target_flag", target.iso)
         engine.set_ui_text("diplo_target_name", string.format("%s (%s)", target.name, target.iso))
         engine.set_ui_text("diplo_target_status", string.format(
             "Relación: %+d (%s) | PIB: %s\nLíder: %s",
@@ -175,8 +213,24 @@ local function refresh_hud()
         local sens_frac = math.max(0.0, math.min(1.0, (cfg.sensitivity - 0.4) / 2.0))
         engine.set_ui_text("settings_sens_bar", string.format("%.3f", sens_frac))
 
+        local cur_gfx = cfg.graphics_quality or "high"
+        local gfx_lbl = cfg.graphics_label or "Altos"
+        local cin_on = (cfg.cinematic_filter == true)
+        for _, gid in ipairs({ "potato", "ultra_low", "low", "medium", "high", "max" }) do
+            local active = (cur_gfx == gid)
+            local st = "bg_button"
+            if active then
+                st = (gid == "max") and "bg_button_primary" or "bg_button_active"
+            end
+            engine.set_ui_text("style_btn_gfx_" .. gid, st)
+        end
+        engine.set_ui_text("settings_gfx_val", gfx_lbl)
+        engine.set_ui_text("settings_cinematic_btn", cin_on and "FILTRO CINEMÁTICO: ON" or "FILTRO CINEMÁTICO: OFF")
+        engine.set_ui_text("style_btn_tog_cinematic", cin_on and "bg_button_primary" or "bg_button")
+
         engine.set_ui_text("settings_summary", string.format(
-            "API Gráfica: OpenGL ES 3.0\nEstados reales: %d\nFronteras 3D: %s\nSensibilidad: %.1fx\nMotor Script: %s\nMods activos: %d",
+            "API: OpenGL ES 3.0\nCalidad: %s | Filtro: %s\nEstados: %d | Fronteras: %s\nSensibilidad: %.1fx | Lua: %s\nMods activos: %d",
+            gfx_lbl, cin_on and "HDR+Bloom" or "Desactivado",
             cfg.province_count, borders_txt, cfg.sensitivity, _VERSION, cfg.active_mods
         ))
         engine.set_ui_text("settings_design_dl_btn",
@@ -396,11 +450,11 @@ handlers.on_event_choice_b = function()
     close_popup()
 end
 
--- Selección previa, cantidad (1x/3x/5x) y confirmación de reclutamiento de Infantería
+-- Selección previa, cantidad (1x/3x/5x) y confirmación de reclutamiento de Batallones
 handlers.on_select_unit_infantry = function()
     UI.selected_unit_id = "infantry"
     UI.military_feedback = string.format(
-        "Infantería seleccionada (%dx). Pulsa CONFIRMAR para desplegar.",
+        "Batallón de Infantería seleccionado (%dx). Pulsa CONFIRMAR para desplegar.",
         UI.recruit_qty or 1
     )
     refresh_hud()
@@ -410,8 +464,8 @@ local function select_recruit_qty(qty)
     UI.selected_unit_id = "infantry"
     UI.recruit_qty = qty
     UI.military_feedback = string.format(
-        "Orden preparada: %dx División(es) de Infantería. Pulsa CONFIRMAR.",
-        qty
+        "Orden preparada: %dx %s. Pulsa CONFIRMAR.",
+        qty, qty == 1 and "Batallón" or "Batallones"
     )
     refresh_hud()
 end
@@ -427,11 +481,11 @@ handlers.on_confirm_recruit = function()
 
     for _ = 1, qty do
         local before = engine.get_player_summary()
-        local before_divs = before and before.total_divisions or 0
+        local before_bats = before and (before.total_battalions or before.total_divisions) or 0
         local ok = engine.recruit_unit("infantry")
         local after = engine.get_player_summary()
-        local after_divs = after and after.total_divisions or before_divs
-        if ok == true or (ok == nil and after_divs > before_divs) then
+        local after_bats = after and (after.total_battalions or after.total_divisions) or before_bats
+        if ok == true or (ok == nil and after_bats > before_bats) then
             recruited = recruited + 1
         else
             break
@@ -445,20 +499,20 @@ handlers.on_confirm_recruit = function()
             or (player and player.capital_name or "tu capital")
         if recruited == qty then
             UI.military_feedback = string.format(
-                "¡Reclutamiento confirmado! %dx Infantería desplegada en %s.",
-                recruited, dest
+                "¡Reclutamiento confirmado! %dx %s en %s.",
+                recruited, recruited == 1 and "Batallón desplegado" or "Batallones desplegados", dest
             )
         else
             UI.military_feedback = string.format(
-                "Desplegadas %dx de %dx divisiones en %s (límite de recursos).",
+                "Desplegados %dx de %dx batallones en %s (límite de recursos).",
                 recruited, qty, dest
             )
         end
     else
         if player and player.treasury < u.cost_gold then
-            UI.military_feedback = string.format("No alcanza el Oro: necesitas %d Oro por división.", u.cost_gold)
+            UI.military_feedback = string.format("No alcanza el Oro: necesitas %d Oro por batallón.", u.cost_gold)
         elseif player and player.manpower < u.cost_manpower then
-            UI.military_feedback = string.format("Falta mano de obra: necesitas %d reclutas por división.", u.cost_manpower)
+            UI.military_feedback = string.format("Falta mano de obra: necesitas %d reclutas por batallón.", u.cost_manpower)
         else
             UI.military_feedback = "No se pudo completar el reclutamiento en este momento."
         end
@@ -483,6 +537,26 @@ handlers.on_build_railroad = function() engine.build_structure("railroad"); refr
 handlers.on_tax_low  = function() engine.set_tax_level(1); refresh_hud() end
 handlers.on_tax_med  = function() engine.set_tax_level(2); refresh_hud() end
 handlers.on_tax_high = function() engine.set_tax_level(3); refresh_hud() end
+
+-- Movimiento de batallones en tiempo real sobre el mapa 3D
+handlers.on_prov_select_march_origin = function()
+    local prov = engine.get_selected_province()
+    if prov and type(engine.set_march_origin) == "function" then
+        local ok = engine.set_march_origin(prov.id)
+        if ok then
+            close_popup()
+            return
+        end
+    end
+    refresh_hud()
+end
+
+handlers.on_cancel_march = function()
+    if type(engine.cancel_march_origin) == "function" then
+        engine.cancel_march_origin()
+    end
+    refresh_hud()
+end
 
 handlers.on_prov_march = function()
     engine.march_to_selected()
@@ -541,7 +615,7 @@ handlers.on_res_branch_mil  = function() if type(on_select_research_branch) == "
 handlers.on_res_branch_log  = function() if type(on_select_research_branch) == "function" then on_select_research_branch("Logística Global") end end
 handlers.on_res_branch_dip  = function() if type(on_select_research_branch) == "function" then on_select_research_branch("Estado y Diplomacia") end end
 
--- Mods y ajustes
+-- Mods y ajustes gráficos
 handlers.on_reload_mods = function()
     local count = engine.reload_mods()
     UI.mods_feedback = string.format("Mods recargados en caliente correctamente (%d archivos activos).", count)
@@ -550,6 +624,31 @@ end
 
 handlers.on_verify_lua = function()
     UI.mods_feedback = string.format("Prueba correcta: %s activo en Rust (mlua) con recarga SDF.", _VERSION)
+    refresh_hud()
+end
+
+local function set_gfx_preset(preset_id)
+    if type(engine.set_graphics_quality) == "function" then
+        local lbl = engine.set_graphics_quality(preset_id)
+        engine.set_ui_text("settings_cam_hint", "Calidad gráfica aplicada: " .. tostring(lbl))
+    end
+    refresh_hud()
+end
+
+handlers.on_gfx_potato    = function() set_gfx_preset("potato") end
+handlers.on_gfx_ultra_low = function() set_gfx_preset("ultra_low") end
+handlers.on_gfx_low       = function() set_gfx_preset("low") end
+handlers.on_gfx_medium    = function() set_gfx_preset("medium") end
+handlers.on_gfx_high      = function() set_gfx_preset("high") end
+handlers.on_gfx_max       = function() set_gfx_preset("max") end
+
+handlers.on_toggle_cinematic_filter = function()
+    if type(engine.toggle_cinematic_filter) == "function" then
+        local enabled = engine.toggle_cinematic_filter()
+        engine.set_ui_text("settings_cam_hint",
+            enabled and "Filtro Cinemático (HDR + Bloom + ACES) activado."
+            or "Filtro Cinemático desactivado para priorizar FPS y batería.")
+    end
     refresh_hud()
 end
 

@@ -4,6 +4,8 @@
 //! Puente bidireccional entre Rust y Lua 5.5 (`mlua` 0.12) cargando todos los scripts moddeables:
 //! `lua/ai_minor.lua`, `lua/events.lua`, `lua/world_gen.lua`, `lua/parliament.lua`,
 //! `lua/research.lua` y `lua/ui_controller.lua`.
+//! Expone además los ajustes de calidad gráfica (`Patata`, `Ultra Bajos`, `Bajos`, `Medios`,
+//! `Altos`, `Max`), el filtro cinemático HDR/Bloom y el sistema de batallones y marchas en tiempo real.
 
 use std::sync::{Arc, Mutex};
 
@@ -13,6 +15,62 @@ use crate::game_state::WorldState;
 use crate::heavy_ai;
 use crate::mod_loader::AssetRegistry;
 use crate::ui_layout::UiLayoutState;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum GraphicsQuality {
+    Potato = 0,
+    UltraLow = 1,
+    Low = 2,
+    Medium = 3,
+    High = 4,
+    Max = 5,
+}
+
+impl GraphicsQuality {
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "potato" | "patata" => Self::Potato,
+            "ultra_low" | "ultra_bajos" => Self::UltraLow,
+            "low" | "bajos" => Self::Low,
+            "medium" | "medios" => Self::Medium,
+            "high" | "altos" => Self::High,
+            "max" => Self::Max,
+            _ => Self::High,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Potato => "potato",
+            Self::UltraLow => "ultra_low",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Max => "max",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Potato => "Patata",
+            Self::UltraLow => "Ultra Bajos",
+            Self::Low => "Bajos",
+            Self::Medium => "Medios",
+            Self::High => "Altos",
+            Self::Max => "Max",
+        }
+    }
+
+    pub fn resolution_scale(self) -> f32 {
+        match self {
+            Self::Potato => 0.55,
+            Self::UltraLow => 0.72,
+            Self::Low => 0.85,
+            Self::Medium | Self::High | Self::Max => 1.0,
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct CameraTarget {
@@ -37,6 +95,8 @@ impl Default for CameraTarget {
 pub struct RenderSettings {
     pub show_borders: bool,
     pub touch_sensitivity: f32,
+    pub graphics_quality: GraphicsQuality,
+    pub cinematic_filter: bool,
     pub design_downloads_enabled: bool,
     pub design_download_status: String,
     /// 0 = sin cambio, 1 = aceptar/sincronizar diseños, 2 = denegar descargas
@@ -49,6 +109,8 @@ impl Default for RenderSettings {
         Self {
             show_borders: true,
             touch_sensitivity: 1.0,
+            graphics_quality: GraphicsQuality::High,
+            cinematic_filter: false,
             design_downloads_enabled: default_enabled,
             design_download_status: if default_enabled {
                 "Aceptado (activo en Debug)".to_string()
@@ -204,7 +266,7 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                     return Ok(mlua::Value::Nil);
                 };
                 let (gross, upkeep, net) = g.world.compute_nation_economy(&iso);
-                let divs = g.world.nation_divisions(&iso);
+                let bats = g.world.nation_battalions(&iso);
                 let pop = g.world.nation_population(&iso);
                 let gdp = g.world.nation_gdp_md(&iso);
 
@@ -241,8 +303,21 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                     .map(|p| p.name.clone())
                     .unwrap_or_else(|| "Capital".to_string());
                 tbl.set("capital_name", capital_name)?;
-                tbl.set("total_divisions", divs)?;
-                tbl.set("total_power", divs * 15)?;
+                tbl.set("total_battalions", bats)?;
+                tbl.set("total_divisions", bats)?;
+                tbl.set("effective_troops", bats * 800)?;
+                tbl.set("total_power", bats * 15)?;
+                tbl.set("active_marches", g.world.march_orders.len())?;
+                let origin_id = g.world.march_origin_prov_id.unwrap_or(0);
+                let origin_name = g
+                    .world
+                    .march_origin_prov_id
+                    .and_then(|pid| g.world.province_by_id(pid))
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default();
+                tbl.set("march_origin_prov_id", origin_id)?;
+                tbl.set("march_origin_name", origin_name)?;
+                tbl.set("military_notice", g.world.last_military_notice.clone())?;
                 Ok(mlua::Value::Table(tbl))
             })?,
         )?;
@@ -270,6 +345,7 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                 tbl.set("population", g.world.nation_population(&iso))?;
                 tbl.set("gdp_md", g.world.nation_gdp_md(&iso))?;
                 tbl.set("province_count", g.world.nation_province_count(&iso))?;
+                tbl.set("battalions", g.world.nation_battalions(&iso))?;
                 Ok(mlua::Value::Table(tbl))
             })?,
         )?;
@@ -303,7 +379,8 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                 tbl.set("gdp_md", p.gdp_md)?;
                 tbl.set("base_tax", p.base_tax)?;
                 tbl.set("manpower", p.manpower)?;
-                tbl.set("divisions", p.divisions)?;
+                tbl.set("battalions", p.battalions)?;
+                tbl.set("divisions", p.battalions)?;
                 tbl.set("buildings", p.buildings)?;
                 Ok(mlua::Value::Table(tbl))
             })?,
@@ -354,6 +431,9 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                 let tbl = lua.create_table()?;
                 tbl.set("borders", g.settings.show_borders)?;
                 tbl.set("sensitivity", g.settings.touch_sensitivity)?;
+                tbl.set("graphics_quality", g.settings.graphics_quality.id())?;
+                tbl.set("graphics_label", g.settings.graphics_quality.label())?;
+                tbl.set("cinematic_filter", g.settings.cinematic_filter)?;
                 tbl.set("design_downloads_enabled", g.settings.design_downloads_enabled)?;
                 tbl.set("design_download_status", g.settings.design_download_status.clone())?;
                 tbl.set("mods_dir", g.assets.mods_dir_display())?;
@@ -605,6 +685,51 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
     {
         let st = Arc::clone(&state);
         engine.set(
+            "set_march_origin",
+            lua.create_function(move |_, prov_id: u32| {
+                let mut ok = false;
+                if let Ok(mut g) = st.lock() {
+                    if prov_id == 0 {
+                        g.world.march_origin_prov_id = None;
+                    } else {
+                        let player = g.world.player_iso.clone();
+                        if let Some(p) = g.world.province_by_id(prov_id).cloned() {
+                            if p.owner_iso == player && p.battalions > 0 {
+                                g.world.march_origin_prov_id = Some(prov_id);
+                                g.world.last_military_notice = format!(
+                                    "Origen: {} ({} bat.). Toca destino en el mapa.",
+                                    p.name, p.battalions
+                                );
+                                ok = true;
+                            } else {
+                                g.world.last_military_notice =
+                                    "Necesitas batallones propios en el estado para marchar.".to_string();
+                            }
+                        }
+                    }
+                }
+                Ok(ok)
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "cancel_march_origin",
+            lua.create_function(move |_, ()| {
+                if let Ok(mut g) = st.lock() {
+                    g.world.march_origin_prov_id = None;
+                    g.world.last_military_notice = "Selección de marcha cancelada.".to_string();
+                }
+                Ok(())
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
             "march_to_selected",
             lua.create_function(move |_, ()| {
                 let ok = if let Ok(mut g) = st.lock() {
@@ -714,12 +839,15 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
                         continue;
                     }
                     let at_war = n.relations.values().any(|r| r.at_war);
+                    let bats = g.world.nation_battalions(&n.iso);
                     let tbl = lua.create_table()?;
                     tbl.set("iso", n.iso.clone())?;
                     tbl.set("treasury", n.treasury)?;
                     tbl.set("personality", n.personality.clone())?;
                     tbl.set("province_count", pcount)?;
-                    tbl.set("divisions", g.world.nation_divisions(&n.iso))?;
+                    tbl.set("battalions", bats)?;
+                    tbl.set("divisions", bats)?;
+                    tbl.set("battalion_cap", g.world.realistic_battalion_cap(&n.iso))?;
                     tbl.set("at_war", at_war)?;
                     list.set(idx, tbl)?;
                     idx += 1;
@@ -747,14 +875,29 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
     {
         let st = Arc::clone(&state);
         engine.set(
+            "ai_recruit_realistic",
+            lua.create_function(move |_, (iso, unit): (String, String)| {
+                let ok = if let Ok(mut g) = st.lock() {
+                    g.world.ai_recruit_realistic(&iso, &unit)
+                } else {
+                    false
+                };
+                Ok(ok)
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
             "ai_recruit_capital",
             lua.create_function(move |_, (iso, unit): (String, String)| {
-                if let Ok(mut g) = st.lock() {
-                    if let Some(cap_id) = g.world.nations.get(&iso).and_then(|n| n.capital_prov_id) {
-                        g.world.recruit_in_province(&iso, cap_id, &unit);
-                    }
-                }
-                Ok(())
+                let ok = if let Ok(mut g) = st.lock() {
+                    g.world.ai_recruit_realistic(&iso, &unit)
+                } else {
+                    false
+                };
+                Ok(ok)
             })?,
         )?;
     }
@@ -843,6 +986,37 @@ fn register_engine_api(lua: &Lua, state: Arc<Mutex<SharedEngineState>>) -> mlua:
     {
         let st = Arc::clone(&state);
         engine.set(
+            "set_graphics_quality",
+            lua.create_function(move |_, preset_id: String| {
+                let q = GraphicsQuality::from_id(&preset_id);
+                if let Ok(mut g) = st.lock() {
+                    g.settings.graphics_quality = q;
+                    g.settings.cinematic_filter = q == GraphicsQuality::Max;
+                }
+                Ok(q.label().to_string())
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
+            "toggle_cinematic_filter",
+            lua.create_function(move |_, ()| {
+                let enabled = if let Ok(mut g) = st.lock() {
+                    g.settings.cinematic_filter = !g.settings.cinematic_filter;
+                    g.settings.cinematic_filter
+                } else {
+                    false
+                };
+                Ok(enabled)
+            })?,
+        )?;
+    }
+
+    {
+        let st = Arc::clone(&state);
+        engine.set(
             "adjust_sensitivity",
             lua.create_function(move |_, delta: f32| {
                 if let Ok(mut g) = st.lock() {
@@ -903,7 +1077,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lua_55_handles_random_mode_alliances_realtime_and_future_screens() {
+    fn lua_55_handles_random_mode_alliances_realtime_graphics_and_battalions() {
         let assets_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../android/app/src/main/assets");
         let mut reg = AssetRegistry::new();
@@ -932,6 +1106,9 @@ mod tests {
             let col = g.world.nations.get("COL").unwrap();
             assert_ne!(col.president_name, "Gobierno Constitucional");
         }
+
+        // Probar presets gráficos y filtro cinemático
+        host.call_open_and_test_graphics(&shared);
 
         // Probar creación de alianza y navegación a Parlamento e Investigación
         host.call_button_click("on_open_diplomacy");
@@ -973,7 +1150,7 @@ mod tests {
             );
         }
 
-        // Probar apertura de popup contextual al seleccionar un estado y paso a reclutamiento
+        // Probar apertura de popup contextual al seleccionar un estado y paso a reclutamiento de batallones
         host.call_button_click("on_back_campaign");
         assert_eq!(shared.lock().unwrap().ui.active_screen, "campaign");
         let cap_id = shared
@@ -991,14 +1168,39 @@ mod tests {
             Some("province_info")
         );
 
-        // Probar flujo de selección, cantidad (3x) y confirmación de reclutamiento de Infantería
+        // Probar reclutamiento de 3 batallones de Infantería
         host.call_button_click("on_open_military");
         assert_eq!(shared.lock().unwrap().ui.active_screen, "military");
-        let divs_before = shared.lock().unwrap().world.nation_divisions("COL");
+        let bats_before = shared.lock().unwrap().world.nation_battalions("COL");
         host.call_button_click("on_select_unit_infantry");
         host.call_button_click("on_select_qty_3");
-        assert_eq!(shared.lock().unwrap().world.nation_divisions("COL"), divs_before);
+        assert_eq!(shared.lock().unwrap().world.nation_battalions("COL"), bats_before);
         host.call_button_click("on_confirm_recruit");
-        assert_eq!(shared.lock().unwrap().world.nation_divisions("COL"), divs_before + 3);
+        assert_eq!(shared.lock().unwrap().world.nation_battalions("COL"), bats_before + 3);
+    }
+
+    trait TestGfxHelper {
+        fn call_open_and_test_graphics(&self, shared: &Arc<Mutex<SharedEngineState>>);
+    }
+
+    impl TestGfxHelper for LuaHost {
+        fn call_open_and_test_graphics(&self, shared: &Arc<Mutex<SharedEngineState>>) {
+            self.call_button_click("on_open_settings");
+            self.call_button_click("on_gfx_max");
+            {
+                let g = shared.lock().unwrap();
+                assert_eq!(g.settings.graphics_quality, GraphicsQuality::Max);
+                assert!(g.settings.cinematic_filter);
+            }
+            self.call_button_click("on_gfx_potato");
+            {
+                let g = shared.lock().unwrap();
+                assert_eq!(g.settings.graphics_quality, GraphicsQuality::Potato);
+                assert!(!g.settings.cinematic_filter);
+            }
+            self.call_button_click("on_gfx_high");
+            self.call_button_click("on_toggle_cinematic_filter");
+            assert!(shared.lock().unwrap().settings.cinematic_filter);
+        }
     }
 }

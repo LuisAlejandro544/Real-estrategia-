@@ -1,10 +1,10 @@
 # common/units.txt
-# Plantilla de unidad militar moddeable: Infantería estándar.
+# Plantilla de unidad militar moddeable: Batallón de Infantería estándar (~800 efectivos).
 # Utilizada por Rust (resolución de combate/movimiento) y Lua (reclutamiento y UI).
 
 unit = {
     id = "infantry"
-    name = "División de Infantería"
+    name = "Batallón de Infantería"
     cost_gold = 140
     cost_manpower = 450
     attack = 12

@@ -1,5 +1,5 @@
 # gui/screen_nation_select.txt
-# Pantalla de selección de nación con PIB, población, y selector de Modo Aleatorio.
+# Pantalla de selección de nación con bandera, PIB, población, y selector de Modo Aleatorio.
 
 screen = {
     id = "nation_select"
@@ -9,22 +9,23 @@ screen = {
     panel = { id = "ns_header"  x = 0.03 y = 0.05 w = 0.47 h = 0.11 style = "bg_header" border = "border_bronze" }
 
     label = { id = "ns_title" x = 0.05 y = 0.075 w = 0.43 h = 0.05 text = "SELECCIÓN DE POTENCIA" size = 20 color = "text_gold" align = "left" }
-    label = { id = "ns_selected_name" x = 0.05 y = 0.175 w = 0.43 h = 0.045 text = "Nación: Brasil" bind = "selected_nation_title" size = 16 color = "text_primary" align = "left" }
-    label = { id = "ns_selected_stats" x = 0.05 y = 0.225 w = 0.43 h = 0.08 text = "PIB | Población | Estados" bind = "selected_nation_stats" size = 12 color = "text_secondary" align = "left" }
+    flag  = { id = "ns_flag"  x = 0.05 y = 0.175 w = 0.080 h = 0.115 bind = "selected_nation_flag" border = "border_gold" }
+    label = { id = "ns_selected_name"  x = 0.142 y = 0.175 w = 0.338 h = 0.045 text = "Nación: Brasil" bind = "selected_nation_title" size = 16 color = "text_primary" align = "left" }
+    label = { id = "ns_selected_stats" x = 0.142 y = 0.222 w = 0.338 h = 0.080 text = "PIB | Población | Estados" bind = "selected_nation_stats" size = 12 color = "text_secondary" align = "left" }
 
     button = { id = "ns_toggle_mode" x = 0.05 y = 0.31 w = 0.43 h = 0.07 text = "MODO: HISTÓRICO BASE" bind = "ns_mode_btn_text" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_random_mode" }
 
-    button = { id = "pick_bra" x = 0.05 y = 0.395 w = 0.205 h = 0.07 text = "Brasil" style = "bg_button" text_color = "text_primary" on_click = "on_pick_BRA" }
+    button = { id = "pick_bra" x = 0.05  y = 0.395 w = 0.205 h = 0.07 text = "Brasil"    style = "bg_button" text_color = "text_primary" on_click = "on_pick_BRA" }
     button = { id = "pick_arg" x = 0.275 y = 0.395 w = 0.205 h = 0.07 text = "Argentina" style = "bg_button" text_color = "text_primary" on_click = "on_pick_ARG" }
-    button = { id = "pick_mex" x = 0.05 y = 0.475 w = 0.205 h = 0.07 text = "México" style = "bg_button" text_color = "text_primary" on_click = "on_pick_MEX" }
-    button = { id = "pick_col" x = 0.275 y = 0.475 w = 0.205 h = 0.07 text = "Colombia" style = "bg_button" text_color = "text_primary" on_click = "on_pick_COL" }
-    button = { id = "pick_per" x = 0.05 y = 0.555 w = 0.205 h = 0.07 text = "Perú" style = "bg_button" text_color = "text_primary" on_click = "on_pick_PER" }
-    button = { id = "pick_chl" x = 0.275 y = 0.555 w = 0.205 h = 0.07 text = "Chile" style = "bg_button" text_color = "text_primary" on_click = "on_pick_CHL" }
-    button = { id = "pick_ven" x = 0.05 y = 0.635 w = 0.205 h = 0.07 text = "Venezuela" style = "bg_button" text_color = "text_primary" on_click = "on_pick_VEN" }
-    button = { id = "pick_usa" x = 0.275 y = 0.635 w = 0.205 h = 0.07 text = "EE. UU." style = "bg_button" text_color = "text_primary" on_click = "on_pick_USA" }
-    button = { id = "pick_esp" x = 0.05 y = 0.715 w = 0.205 h = 0.07 text = "España" style = "bg_button" text_color = "text_primary" on_click = "on_pick_ESP" }
-    button = { id = "pick_chn" x = 0.275 y = 0.715 w = 0.205 h = 0.07 text = "China" style = "bg_button" text_color = "text_primary" on_click = "on_pick_CHN" }
+    button = { id = "pick_mex" x = 0.05  y = 0.475 w = 0.205 h = 0.07 text = "México"    style = "bg_button" text_color = "text_primary" on_click = "on_pick_MEX" }
+    button = { id = "pick_col" x = 0.275 y = 0.475 w = 0.205 h = 0.07 text = "Colombia"  style = "bg_button" text_color = "text_primary" on_click = "on_pick_COL" }
+    button = { id = "pick_per" x = 0.05  y = 0.555 w = 0.205 h = 0.07 text = "Perú"      style = "bg_button" text_color = "text_primary" on_click = "on_pick_PER" }
+    button = { id = "pick_chl" x = 0.275 y = 0.555 w = 0.205 h = 0.07 text = "Chile"     style = "bg_button" text_color = "text_primary" on_click = "on_pick_CHL" }
+    button = { id = "pick_ven" x = 0.05  y = 0.635 w = 0.205 h = 0.07 text = "Venezuela" style = "bg_button" text_color = "text_primary" on_click = "on_pick_VEN" }
+    button = { id = "pick_usa" x = 0.275 y = 0.635 w = 0.205 h = 0.07 text = "EE. UU."   style = "bg_button" text_color = "text_primary" on_click = "on_pick_USA" }
+    button = { id = "pick_esp" x = 0.05  y = 0.715 w = 0.205 h = 0.07 text = "España"    style = "bg_button" text_color = "text_primary" on_click = "on_pick_ESP" }
+    button = { id = "pick_chn" x = 0.275 y = 0.715 w = 0.205 h = 0.07 text = "China"     style = "bg_button" text_color = "text_primary" on_click = "on_pick_CHN" }
 
-    button = { id = "btn_ns_back" x = 0.05 y = 0.83 w = 0.16 h = 0.085 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_main_menu" }
+    button = { id = "btn_ns_back"  x = 0.05 y = 0.83 w = 0.16 h = 0.085 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_main_menu" }
     button = { id = "btn_ns_start" x = 0.23 y = 0.83 w = 0.25 h = 0.085 text = "INICIAR CAMPAÑA" style = "bg_button_primary" text_color = "text_dark" on_click = "on_start_campaign" }
 }

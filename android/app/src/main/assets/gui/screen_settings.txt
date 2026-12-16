@@ -1,63 +1,77 @@
 # gui/screen_settings.txt
-# Centro de Control Gráfico OpenGL ES 3.0, Cámara Táctil y Motor Rust/Lua.
+# Centro de Control Gráfico OpenGL ES 3.0 (Patata a Max + Filtro Cinemático), Cámara Táctil y Motor Rust/Lua.
 
 screen = {
     id = "settings"
     show_globe = no
 
     panel = { id = "set_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" frame = "ornate" }
-    panel = { id = "set_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.14 style = "bg_header" border = "border_gold" }
+    panel = { id = "set_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.135 style = "bg_header" border = "border_gold" }
 
-    label = { id = "set_title" x = 0.055 y = 0.056 w = 0.50 h = 0.05 text = "AJUSTES GRÁFICOS OPENGL ES 3.0" size = 20 color = "text_gold" align = "left" }
-    label = { id = "set_sub" x = 0.055 y = 0.112 w = 0.50 h = 0.04 text = "Renderizado 3D del globo, control táctil y motor Rust + Lua 5.5" size = 12 color = "text_secondary" align = "left" }
+    label = { id = "set_title" x = 0.055 y = 0.054 w = 0.50 h = 0.048 text = "AJUSTES GRÁFICOS OPENGL ES 3.0" size = 20 color = "text_gold" align = "left" }
+    label = { id = "set_sub" x = 0.055 y = 0.108 w = 0.50 h = 0.04 text = "Calidad visual (Patata a Max), filtro HDR/Bloom y control táctil" size = 12 color = "text_secondary" align = "left" }
 
-    panel = { id = "set_badge" x = 0.57 y = 0.068 w = 0.20 h = 0.082 style = "bg_badge" border = "border_bronze" frame = "inset" }
-    label = { id = "set_badge_txt" x = 0.575 y = 0.090 w = 0.19 h = 0.04 text = "4,198 ESTADOS • GLES 3.0" size = 11 color = "text_gold" align = "center" }
-    button = { id = "set_back" x = 0.79 y = 0.068 w = 0.155 h = 0.082 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_previous" }
+    panel = { id = "set_badge" x = 0.57 y = 0.066 w = 0.20 h = 0.080 style = "bg_badge" border = "border_bronze" frame = "inset" }
+    label = { id = "set_badge_txt" x = 0.575 y = 0.088 w = 0.19 h = 0.04 text = "4,198 ESTADOS • GLES 3.0" size = 11 color = "text_gold" align = "center" }
+    button = { id = "set_back" x = 0.79 y = 0.066 w = 0.155 h = 0.080 text = "VOLVER" style = "bg_button" text_color = "text_primary" on_click = "on_back_previous" }
 
-    # Columna izquierda: Cartografía 3D y control táctil
-    panel = { id = "set_card_left" x = 0.05 y = 0.205 w = 0.54 h = 0.72 style = "bg_card" border = "border_bronze" frame = "ornate" }
-    label = { id = "set_sec_map" x = 0.072 y = 0.224 w = 0.49 h = 0.04 text = "CARTOGRAFÍA Y CÁMARA TÁCTIL" size = 14 color = "text_gold" align = "left" }
-    panel = { id = "set_div_1" x = 0.072 y = 0.272 w = 0.496 h = 0.004 style = "border_bronze" frame = "divider" }
+    # Columna izquierda: Presets Gráficos, Filtro Cinemático, Cartografía 3D y Cámara Táctil
+    panel = { id = "set_card_left" x = 0.05 y = 0.190 w = 0.54 h = 0.755 style = "bg_card" border = "border_bronze" frame = "ornate" }
+    label = { id = "set_sec_map" x = 0.072 y = 0.205 w = 0.49 h = 0.032 text = "CALIDAD GRÁFICA, ILUMINACIÓN Y CÁMARA" size = 13 color = "text_gold" align = "left" }
+    panel = { id = "set_div_1" x = 0.072 y = 0.242 w = 0.496 h = 0.004 style = "border_bronze" frame = "divider" }
+
+    # Fila 0: 6 Presets Gráficos (Patata -> Max) + Filtro Cinemático HDR/Bloom
+    panel = { id = "set_gfx_box" x = 0.072 y = 0.256 w = 0.496 h = 0.205 style = "bg_inset" border = "border_gold" frame = "inset" }
+    label = { id = "set_gfx_lbl" x = 0.086 y = 0.268 w = 0.18 h = 0.032 text = "Nivel Gráfico:" size = 12 color = "text_secondary" align = "left" }
+    label = { id = "set_gfx_val" x = 0.266 y = 0.268 w = 0.12 h = 0.032 text = "Altos" bind = "settings_gfx_val" size = 13 color = "text_gold" align = "left" }
+    button = { id = "btn_tog_cinematic" x = 0.394 y = 0.262 w = 0.162 h = 0.056 text = "FILTRO CINEMÁTICO: OFF" bind = "settings_cinematic_btn" style = "bg_button" text_color = "text_primary" on_click = "on_toggle_cinematic_filter" }
+
+    button = { id = "btn_gfx_potato"    x = 0.086 y = 0.328 w = 0.150 h = 0.058 text = "PATATA"      style = "bg_button"        text_color = "text_primary" on_click = "on_gfx_potato" }
+    button = { id = "btn_gfx_ultra_low" x = 0.245 y = 0.328 w = 0.150 h = 0.058 text = "ULTRA BAJOS" style = "bg_button"        text_color = "text_primary" on_click = "on_gfx_ultra_low" }
+    button = { id = "btn_gfx_low"       x = 0.404 y = 0.328 w = 0.150 h = 0.058 text = "BAJOS"       style = "bg_button"        text_color = "text_primary" on_click = "on_gfx_low" }
+
+    button = { id = "btn_gfx_medium"    x = 0.086 y = 0.394 w = 0.150 h = 0.058 text = "MEDIOS"      style = "bg_button"        text_color = "text_primary" on_click = "on_gfx_medium" }
+    button = { id = "btn_gfx_high"      x = 0.245 y = 0.394 w = 0.150 h = 0.058 text = "ALTOS"       style = "bg_button_active" text_color = "text_primary" on_click = "on_gfx_high" }
+    button = { id = "btn_gfx_max"       x = 0.404 y = 0.394 w = 0.150 h = 0.058 text = "MAX + HDR"   style = "bg_button"        text_color = "text_primary" on_click = "on_gfx_max" }
 
     # Fila 1: Fronteras 3D
-    panel = { id = "set_row_borders" x = 0.072 y = 0.295 w = 0.315 h = 0.115 style = "bg_inset" border = "border_subtle" frame = "inset" }
-    label = { id = "set_borders_lbl" x = 0.086 y = 0.308 w = 0.29 h = 0.035 text = "Fronteras y Costas 3D" size = 12 color = "text_secondary" align = "left" }
-    label = { id = "set_borders_val" x = 0.086 y = 0.348 w = 0.29 h = 0.045 text = "VISIBLES (Activadas)" bind = "settings_borders_val" size = 14 color = "text_primary" align = "left" }
-    button = { id = "btn_tog_borders" x = 0.40 y = 0.302 w = 0.168 h = 0.101 text = "OCULTAR" bind = "settings_borders_btn" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_borders" }
+    panel = { id = "set_row_borders" x = 0.072 y = 0.472 w = 0.315 h = 0.085 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "set_borders_lbl" x = 0.086 y = 0.478 w = 0.29 h = 0.030 text = "Fronteras y Costas 3D" size = 11.5 color = "text_secondary" align = "left" }
+    label = { id = "set_borders_val" x = 0.086 y = 0.512 w = 0.29 h = 0.036 text = "VISIBLES (Activadas)" bind = "settings_borders_val" size = 13 color = "text_primary" align = "left" }
+    button = { id = "btn_tog_borders" x = 0.40 y = 0.476 w = 0.168 h = 0.077 text = "OCULTAR" bind = "settings_borders_btn" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_borders" }
 
     # Fila 2: Sensibilidad táctil con medidor visual
-    panel = { id = "set_row_sens" x = 0.072 y = 0.432 w = 0.496 h = 0.175 style = "bg_inset" border = "border_subtle" frame = "inset" }
-    label = { id = "set_sens_lbl" x = 0.088 y = 0.448 w = 0.28 h = 0.035 text = "Sensibilidad Táctil del Globo" size = 12 color = "text_secondary" align = "left" }
-    label = { id = "set_sens_val" x = 0.36 y = 0.446 w = 0.19 h = 0.04 text = "1.0x" bind = "settings_sens_val" size = 14 color = "text_gold" align = "right" }
-    bar = { id = "set_sens_bar" x = 0.088 y = 0.514 w = 0.270 h = 0.042 value = 0.30 bind = "settings_sens_bar" style = "bg_panel" fill_style = "accent_gold" border = "border_bronze" }
-    button = { id = "btn_sens_down"  x = 0.375 y = 0.498 w = 0.056 h = 0.080 text = "-"   style = "bg_button" text_color = "text_primary" on_click = "on_sens_down" }
-    button = { id = "btn_sens_reset" x = 0.438 y = 0.498 w = 0.058 h = 0.080 text = "1.0" style = "bg_button" text_color = "text_primary" on_click = "on_sens_reset" }
-    button = { id = "btn_sens_up"    x = 0.503 y = 0.498 w = 0.056 h = 0.080 text = "+"   style = "bg_button_primary" text_color = "text_dark" on_click = "on_sens_up" }
+    panel = { id = "set_row_sens" x = 0.072 y = 0.568 w = 0.496 h = 0.115 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "set_sens_lbl" x = 0.088 y = 0.576 w = 0.28 h = 0.032 text = "Sensibilidad Táctil del Globo" size = 11.5 color = "text_secondary" align = "left" }
+    label = { id = "set_sens_val" x = 0.36 y = 0.576 w = 0.19 h = 0.032 text = "1.0x" bind = "settings_sens_val" size = 13 color = "text_gold" align = "right" }
+    bar = { id = "set_sens_bar" x = 0.088 y = 0.624 w = 0.270 h = 0.036 value = 0.30 bind = "settings_sens_bar" style = "bg_panel" fill_style = "accent_gold" border = "border_bronze" }
+    button = { id = "btn_sens_down"  x = 0.375 y = 0.614 w = 0.056 h = 0.058 text = "-"   style = "bg_button" text_color = "text_primary" on_click = "on_sens_down" }
+    button = { id = "btn_sens_reset" x = 0.438 y = 0.614 w = 0.058 h = 0.058 text = "1.0" style = "bg_button" text_color = "text_primary" on_click = "on_sens_reset" }
+    button = { id = "btn_sens_up"    x = 0.503 y = 0.614 w = 0.056 h = 0.058 text = "+"   style = "bg_button_primary" text_color = "text_dark" on_click = "on_sens_up" }
 
     # Fila 3: Preajustes de cámara orbital
-    label = { id = "set_cam_lbl" x = 0.072 y = 0.628 w = 0.49 h = 0.035 text = "Preajustes de Cámara Orbital (Centrar Globo)" size = 12 color = "text_secondary" align = "left" }
-    button = { id = "btn_focus_latam"  x = 0.072 y = 0.678 w = 0.158 h = 0.095 text = "LATAM"   style = "bg_button_active" text_color = "text_primary" on_click = "on_focus_latam" }
-    button = { id = "btn_focus_usa"    x = 0.241 y = 0.678 w = 0.158 h = 0.095 text = "EE. UU." style = "bg_button" text_color = "text_primary" on_click = "on_focus_usa" }
-    button = { id = "btn_focus_europe" x = 0.410 y = 0.678 w = 0.158 h = 0.095 text = "EUROPA"  style = "bg_button" text_color = "text_primary" on_click = "on_focus_europe" }
+    label = { id = "set_cam_lbl" x = 0.072 y = 0.695 w = 0.49 h = 0.030 text = "Preajustes de Cámara Orbital (Centrar Globo)" size = 11.5 color = "text_secondary" align = "left" }
+    button = { id = "btn_focus_latam"  x = 0.072 y = 0.730 w = 0.158 h = 0.074 text = "LATAM"   style = "bg_button_active" text_color = "text_primary" on_click = "on_focus_latam" }
+    button = { id = "btn_focus_usa"    x = 0.241 y = 0.730 w = 0.158 h = 0.074 text = "EE. UU." style = "bg_button" text_color = "text_primary" on_click = "on_focus_usa" }
+    button = { id = "btn_focus_europe" x = 0.410 y = 0.730 w = 0.158 h = 0.074 text = "EUROPA"  style = "bg_button" text_color = "text_primary" on_click = "on_focus_europe" }
 
-    panel = { id = "set_hint_box" x = 0.072 y = 0.796 w = 0.496 h = 0.098 style = "bg_inset" border = "border_subtle" frame = "inset" }
-    label = { id = "set_cam_hint" x = 0.086 y = 0.816 w = 0.468 h = 0.06 text = "Los cambios gráficos se aplican en tiempo real al volver al mapa." bind = "settings_cam_hint" size = 12 color = "text_secondary" align = "left" }
+    panel = { id = "set_hint_box" x = 0.072 y = 0.818 w = 0.496 h = 0.105 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "set_cam_hint" x = 0.086 y = 0.836 w = 0.468 h = 0.072 text = "Max activa iluminación completa y filtro Bloom+ACES HDR (mayor consumo)." bind = "settings_cam_hint" size = 11.5 color = "text_secondary" align = "left" }
 
     # Columna derecha: Telemetría del motor, descarga de diseños y mods (.txt / Lua)
-    panel = { id = "set_card_right" x = 0.61 y = 0.205 w = 0.34 h = 0.72 style = "bg_card" border = "border_bronze" }
-    label = { id = "set_sec_sys" x = 0.63 y = 0.222 w = 0.30 h = 0.036 text = "MOTOR Y EXTENSIONES" size = 14 color = "text_gold" align = "left" }
-    panel = { id = "set_div_2" x = 0.63 y = 0.268 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
+    panel = { id = "set_card_right" x = 0.61 y = 0.190 w = 0.34 h = 0.755 style = "bg_card" border = "border_bronze" }
+    label = { id = "set_sec_sys" x = 0.63 y = 0.208 w = 0.30 h = 0.036 text = "MOTOR Y EXTENSIONES" size = 14 color = "text_gold" align = "left" }
+    panel = { id = "set_div_2" x = 0.63 y = 0.252 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
 
-    panel = { id = "set_tel_box" x = 0.63 y = 0.284 w = 0.30 h = 0.215 style = "bg_inset" border = "border_subtle" frame = "inset" }
-    label = { id = "set_summary" x = 0.646 y = 0.296 w = 0.27 h = 0.195 text = "Render: OpenGL ES 3.0\nEstados: 4,198\nFronteras 3D: Visibles\nMotor: Rust + Lua 5.5" bind = "settings_summary" size = 12 color = "text_primary" align = "left" }
+    panel = { id = "set_tel_box" x = 0.63 y = 0.268 w = 0.30 h = 0.228 style = "bg_inset" border = "border_subtle" frame = "inset" }
+    label = { id = "set_summary" x = 0.646 y = 0.280 w = 0.27 h = 0.205 text = "Render: OpenGL ES 3.0\nCalidad: Altos\nEstados: 4,198\nMotor: Rust + Lua 5.5" bind = "settings_summary" size = 11.5 color = "text_primary" align = "left" }
 
-    panel = { id = "set_div_3" x = 0.63 y = 0.512 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
-    label = { id = "set_dl_lbl" x = 0.63 y = 0.524 w = 0.30 h = 0.032 text = "DESCARGA DE DISEÑOS (.LUA / .TXT)" size = 11 color = "text_gold" align = "left" }
-    label = { id = "set_dl_status" x = 0.63 y = 0.560 w = 0.30 h = 0.052 text = "Estado: Aceptado (Debug)" bind = "settings_design_dl_status" size = 11 color = "text_secondary" align = "left" }
-    button = { id = "btn_tog_design_dl" x = 0.63 y = 0.618 w = 0.30 h = 0.078 text = "ACEPTAR / DENEGAR DISEÑOS" bind = "settings_design_dl_btn" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_design_downloads" }
+    panel = { id = "set_div_3" x = 0.63 y = 0.510 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
+    label = { id = "set_dl_lbl" x = 0.63 y = 0.522 w = 0.30 h = 0.032 text = "DESCARGA DE DISEÑOS (.LUA / .TXT)" size = 11 color = "text_gold" align = "left" }
+    label = { id = "set_dl_status" x = 0.63 y = 0.558 w = 0.30 h = 0.052 text = "Estado: Aceptado (Debug)" bind = "settings_design_dl_status" size = 11 color = "text_secondary" align = "left" }
+    button = { id = "btn_tog_design_dl" x = 0.63 y = 0.616 w = 0.30 h = 0.078 text = "ACEPTAR / DENEGAR DISEÑOS" bind = "settings_design_dl_btn" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_design_downloads" }
 
     panel = { id = "set_div_4" x = 0.63 y = 0.708 w = 0.30 h = 0.004 style = "border_bronze" frame = "divider" }
-    button = { id = "btn_reload_ui" x = 0.63 y = 0.724 w = 0.30 h = 0.082 text = "RECARGAR INTERFAZ .TXT" style = "bg_button_primary" text_color = "text_dark" on_click = "on_reload_ui_settings" }
-    button = { id = "btn_open_mods" x = 0.63 y = 0.818 w = 0.30 h = 0.082 text = "GESTOR DE MODS" style = "bg_button" text_color = "text_primary" on_click = "on_open_mods" }
+    button = { id = "btn_reload_ui" x = 0.63 y = 0.726 w = 0.30 h = 0.084 text = "RECARGAR INTERFAZ .TXT" style = "bg_button_primary" text_color = "text_dark" on_click = "on_reload_ui_settings" }
+    button = { id = "btn_open_mods" x = 0.63 y = 0.824 w = 0.30 h = 0.084 text = "GESTOR DE MODS" style = "bg_button" text_color = "text_primary" on_click = "on_open_mods" }
 }

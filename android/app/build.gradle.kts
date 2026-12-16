@@ -86,8 +86,8 @@ android {
     }
 
     androidResources {
-        // Evita compresión del binario .glb para lectura directa veloz desde AAssetManager
-        noCompress += listOf("glb", "ttf")
+        // Evita compresión de binarios .glb, fuentes .ttf e imágenes .webp para lectura directa desde AAssetManager
+        noCompress += listOf("glb", "ttf", "webp")
     }
 }
 

@@ -5,6 +5,7 @@
 # - glow 0.16 para OpenGL ES 3.0 multiplataforma/Android (MIT/Apache-2.0)
 # - glam 0.29 para álgebra vectorial/matricial 3D (MIT/Apache-2.0)
 # - fontdue 0.9 para rasterización de fuentes en UI (MIT/Apache-2.0/Zlib)
+# - image-webp 0.2 para decodificación pura en Rust de iconos y banderas WebP sin pérdida (MIT/Apache-2.0)
 
 [package]
 name = "estrategia_core"
@@ -21,6 +22,7 @@ gltf = "1.4"
 glow = "0.16"
 glam = "0.29"
 fontdue = "0.9"
+image-webp = "0.2"
 log = "0.4"
 
 [target.'cfg(target_os = "android")'.dependencies]

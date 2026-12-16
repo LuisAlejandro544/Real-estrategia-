@@ -4,8 +4,8 @@
 //! Motor de diseño visual en Lua 5.5 (`mlua` 0.12) para las interfaces declarativas `.txt`.
 //! Sincroniza `UI_THEME`, `UI_SCALARS`, `UI_SCREENS` y `UI_POPUPS` hacia Lua cuando cambia
 //! la revisión del layout, y ejecuta `lua/ui_renderer.lua` cada frame para generar una lista
-//! ordenada de primitivas gráficas (cajas redondeadas SDF, sombras suaves, bordes, degradados
-//! y textos UTF-8) que OpenGL ES 3.0 dibuja en un único lote eficiente.
+//! ordenada de primitivas gráficas (cajas redondeadas SDF, sombras suaves, bordes, degradados,
+//! imágenes WebP, banderas de 235 países y textos UTF-8) que OpenGL ES 3.0 dibuja en un único lote.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -43,6 +43,22 @@ pub enum UiDrawCmd {
         radius: f32,
         thick: f32,
         col: [f32; 4],
+    },
+    Image {
+        asset: String,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        tint: [f32; 4],
+    },
+    Flag {
+        iso: String,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        alpha: f32,
     },
     TextCentered {
         text: String,
@@ -350,6 +366,47 @@ fn register_draw_api(lua: &Lua, bridge: Rc<RefCell<DrawBridgeState>>) -> mlua::R
     {
         let br = Rc::clone(&bridge);
         draw.set(
+            "image",
+            lua.create_function(
+                move |_, (asset, x, y, w, h, tint_opt): (String, f32, f32, f32, f32, Option<Table>)| {
+                    let tint = tint_opt.map(|t| lua_col(&t)).unwrap_or([1.0, 1.0, 1.0, 1.0]);
+                    br.borrow_mut().cmds.push(UiDrawCmd::Image {
+                        asset,
+                        x,
+                        y,
+                        w,
+                        h,
+                        tint,
+                    });
+                    Ok(())
+                },
+            )?,
+        )?;
+    }
+
+    {
+        let br = Rc::clone(&bridge);
+        draw.set(
+            "flag",
+            lua.create_function(
+                move |_, (iso, x, y, w, h, alpha_opt): (String, f32, f32, f32, f32, Option<f32>)| {
+                    br.borrow_mut().cmds.push(UiDrawCmd::Flag {
+                        iso,
+                        x,
+                        y,
+                        w,
+                        h,
+                        alpha: alpha_opt.unwrap_or(1.0),
+                    });
+                    Ok(())
+                },
+            )?,
+        )?;
+    }
+
+    {
+        let br = Rc::clone(&bridge);
+        draw.set(
             "text_center",
             lua.create_function(
                 move |_, (text, x, y, w, h, px_size, col): (String, f32, f32, f32, f32, u32, Table)| {
@@ -439,6 +496,7 @@ fn screens_to_lua(lua: &Lua, map: &HashMap<String, UiScreen>) -> Result<Table, S
                     style,
                     border,
                     frame,
+                    bind,
                 } => {
                     wt.set("kind", "panel").map_err(|e| e.to_string())?;
                     wt.set("id", id.as_str()).map_err(|e| e.to_string())?;
@@ -451,6 +509,9 @@ fn screens_to_lua(lua: &Lua, map: &HashMap<String, UiScreen>) -> Result<Table, S
                         wt.set("border", b.as_str()).map_err(|e| e.to_string())?;
                     }
                     wt.set("frame", frame.as_str()).map_err(|e| e.to_string())?;
+                    if let Some(b) = bind {
+                        wt.set("bind", b.as_str()).map_err(|e| e.to_string())?;
+                    }
                 }
                 UiWidget::Label {
                     id,

@@ -2,24 +2,29 @@
 //!
 //! Propósito y lógica:
 //! Renderizador gráfico puro en OpenGL ES 3.0 (`#version 300 es` vía `glow`) en Rust:
-//!   1) Sube a GPU las mallas del mapa mundial `.glb` generado en Blender
-//!      (`Ocean_Globe`, `Latam_Provinces_Detailed`, `World_Countries_Simplified`, fronteras).
-//!   2) Dibuja el globo 3D con iluminación direccional solar, brillo oceánico, relieve andino,
-//!      paleta dinámica por nación/relieve/diplomacia y resaltado de provincia seleccionada.
-//!   3) Implementa picking por GPU mediante un Framebuffer (`1x1` / offscreen) que codifica
-//!      el ID exacto de provincia al tocar cualquier punto de la pantalla en el teléfono.
-//!   4) Rasteriza la tipografía UTF-8 con `fontdue` en un atlas OpenGL `R8` y dibuja los
-//!      paneles, bordes dorados, botones y textos definidos en `gui/*.txt`.
+//!   1) Sube a GPU las mallas del mapa mundial `.glb` generado en Blender.
+//!   2) Dibuja el globo 3D con 6 niveles de calidad gráfica (`Patata` a `Max`) e iluminación
+//!      solar + cielo + reflejo oceánico + relieve andino, más un **Filtro Cinemático**
+//!      opcional (activo en `Max`) ejecutado sobre un FBO offscreen (`POST_FS`: Bloom multi-tap,
+//!      ACES Filmic Tone Mapping, aberración micro-cromática, gradación cálida y viñeta).
+//!   3) Implementa picking por GPU mediante Framebuffer offscreen para tocar estados exactos.
+//!   4) Decodifica texturas `.webp` sin pérdida (`icons/infantry_helmet.webp` y atlas de 235
+//!      banderas `icons/flags_atlas.webp`) mediante `image-webp` puro en Rust.
+//!   5) Dibuja marcadores tácticos de batallones y columnas en marcha sobre el globo 3D,
+//!      etiquetas de países adaptativas al zoom y toda la UI declarativa generada por Lua 5.5.
 
 use std::collections::HashMap;
+use std::io::Cursor;
 use std::mem::size_of;
 
 use fontdue::{Font, FontSettings};
 use glam::{Mat4, Vec3};
 use glow::HasContext;
 
-use crate::game_state::CountryLabel;
+use crate::game_state::{BattalionMapMarker, CountryLabel, MarchMapMarker};
+use crate::lua_bridge::GraphicsQuality;
 use crate::map_glb::{LoadedWorldGlb, MapMeshData, MapVertex};
+use crate::parser_txt::{block_f32, block_str, parse_txt};
 use crate::ui_lua::UiDrawCmd;
 
 const MAP_VS: &str = r#"#version 300 es
@@ -59,6 +64,8 @@ uniform vec3 u_light_dir;
 uniform vec3 u_cam_pos;
 uniform int u_pass_mode; // 0 = ocean, 1 = provinces, 2 = borders, 3 = picking
 uniform float u_selected_id;
+uniform int u_quality;   // 0=Patata, 1=U.Bajos, 2=Bajos, 3=Medios, 4=Altos, 5=Max
+uniform float u_time;
 
 out vec4 frag_color;
 
@@ -82,15 +89,28 @@ void main() {
     float diff = max(dot(n, l), 0.0);
 
     if (u_pass_mode == 0) {
+        if (u_quality == 0) {
+            // Patata: océano plano ultra-rápido sin cálculos trigonométricos ni especular
+            vec3 flat_sea = vec3(0.036, 0.125, 0.220) * (0.62 + 0.38 * diff);
+            frag_color = vec4(flat_sea, 1.0);
+            return;
+        }
+
         float radius = max(length(v_obj_pos), 0.001);
         float lat = asin(clamp(v_obj_pos.y / radius, -1.0, 1.0)) * 57.2957795;
-        float lon = atan(-v_obj_pos.z, v_obj_pos.x) * 57.2957795;
-
         float polar = smoothstep(15.0, 82.0, abs(lat));
-        vec3 mid_sea = vec3(0.042, 0.145, 0.255);
-        vec3 deep_sea = vec3(0.022, 0.082, 0.165);
+        vec3 mid_sea = vec3(0.042, 0.148, 0.260);
+        vec3 deep_sea = vec3(0.020, 0.078, 0.160);
         vec3 sea_base = mix(mid_sea, deep_sea, polar);
 
+        if (u_quality <= 2) {
+            float rim_lo = (u_quality == 2) ? pow(1.0 - max(dot(n, v), 0.0), 3.6) * 0.45 : 0.0;
+            vec3 col_lo = sea_base * (0.48 + 0.56 * diff) + vec3(0.10, 0.26, 0.42) * rim_lo;
+            frag_color = vec4(col_lo, 1.0);
+            return;
+        }
+
+        float lon = atan(-v_obj_pos.z, v_obj_pos.x) * 57.2957795;
         // Cuadrícula cartográfica sutil cada 15 grados (sin costura en +/-180)
         float d_lon = abs(mod(lon + 7.5, 15.0) - 7.5);
         float d_lat = abs(mod(lat + 7.5, 15.0) - 7.5);
@@ -102,28 +122,42 @@ void main() {
         float g_lat = 1.0 - smoothstep(0.0, fw_lat * 1.35, d_lat);
         float grid = max(g_lon, g_lat) * 0.16;
 
-        float rim = pow(1.0 - max(dot(n, v), 0.0), 3.4);
-        vec3 half_v = normalize(l + v);
-        float spec = pow(max(dot(n, half_v), 0.0), 36.0) * 0.15;
+        // Olas micro-animadas y reflejo solar enriquecido en Altos/Max
+        vec3 wave_n = n;
+        if (u_quality >= 5) {
+            float w1 = sin(lon * 0.85 + u_time * 0.9) * cos(lat * 0.95 - u_time * 0.7);
+            float w2 = cos(lon * 1.6 - u_time * 1.2) * sin(lat * 1.5 + u_time * 0.85);
+            vec3 tangent = normalize(cross(vec3(0.0, 1.0, 0.001), n));
+            vec3 bitan = cross(n, tangent);
+            wave_n = normalize(n + tangent * (w1 * 0.045) + bitan * (w2 * 0.045));
+        }
 
-        vec3 col = sea_base * (0.42 + 0.65 * diff);
+        float ndotl = max(dot(wave_n, l), 0.0);
+        float rim = pow(1.0 - max(dot(wave_n, v), 0.0), 3.2);
+        vec3 half_v = normalize(l + v);
+        float spec_pow = (u_quality >= 5) ? 54.0 : 36.0;
+        float spec_str = (u_quality >= 5) ? 0.34 : ((u_quality == 4) ? 0.22 : 0.14);
+        float spec = pow(max(dot(wave_n, half_v), 0.0), spec_pow) * spec_str;
+
+        float sky_bounce = 0.40 + 0.65 * ndotl + ((u_quality >= 4) ? max(wave_n.y, 0.0) * 0.08 : 0.0);
+        vec3 col = sea_base * sky_bounce;
         col = mix(col, vec3(0.14, 0.34, 0.48), grid);
-        col += vec3(0.14, 0.33, 0.54) * rim * 0.85 + spec;
+        col += vec3(0.16, 0.38, 0.62) * rim * ((u_quality >= 5) ? 1.15 : 0.85);
+        col += vec3(1.0, 0.94, 0.82) * spec;
         frag_color = vec4(col, 1.0);
         return;
     }
 
     if (u_pass_mode == 2) {
-        // v_color.r codifica jerarquía: 1.0 internacional, 0.6 costa, 0.25 estatal interna
         float cls = v_color.r;
         vec3 bcol = vec3(0.07, 0.08, 0.10);
-        float alpha = 0.34;
+        float alpha = (u_quality == 0) ? 0.26 : 0.34;
         if (cls > 0.8) {
             bcol = vec3(0.05, 0.06, 0.08);
             alpha = 0.86;
         } else if (cls > 0.45) {
             bcol = vec3(0.04, 0.10, 0.16);
-            alpha = 0.54;
+            alpha = 0.56;
         }
         bcol *= (0.55 + 0.45 * diff);
         frag_color = vec4(bcol, alpha);
@@ -135,20 +169,114 @@ void main() {
     vec3 base_col = texelFetch(u_palette, pcoord, 0).rgb;
     base_col = mix(base_col, vec3(0.82, 0.80, 0.74), 0.08);
 
-    // Sombreado orográfico según elevación y pendiente real del relieve
+    if (u_quality == 0) {
+        vec3 flat_col = base_col * (0.65 + 0.35 * diff);
+        if (abs(prov_id - u_selected_id) < 0.4 && u_selected_id > 0.5) {
+            flat_col = mix(flat_col, vec3(0.98, 0.82, 0.34), 0.46);
+        }
+        frag_color = vec4(flat_col, 1.0);
+        return;
+    }
+
     vec3 radial = normalize(v_obj_pos);
     float elev = clamp((length(v_obj_pos) - 10.018) / 0.11, 0.0, 1.0);
-    float slope = 1.0 - clamp(dot(n, radial), 0.0, 1.0);
-    base_col *= (1.0 - 0.16 * slope);
-    base_col = mix(base_col, vec3(0.78, 0.74, 0.68), elev * 0.16);
 
-    float rim = pow(1.0 - max(dot(radial, v), 0.0), 3.6);
-    vec3 shaded = base_col * (0.42 + 0.60 * diff) + vec3(0.11, 0.24, 0.38) * rim * 0.42;
+    if (u_quality >= 2) {
+        float slope = 1.0 - clamp(dot(n, radial), 0.0, 1.0);
+        float slope_amt = (u_quality >= 4) ? 0.22 : 0.16;
+        base_col *= (1.0 - slope_amt * slope);
+        base_col = mix(base_col, vec3(0.82, 0.78, 0.72), elev * ((u_quality >= 5) ? 0.24 : 0.16));
+    }
+
+    if (u_quality >= 5 && elev > 0.52) {
+        // Cumbres nevadas sutiles en cordilleras altas en calidad Max
+        float snow = smoothstep(0.52, 0.88, elev) * 0.38;
+        base_col = mix(base_col, vec3(0.95, 0.96, 0.98), snow);
+    }
+
+    float rim = (u_quality >= 3) ? pow(1.0 - max(dot(radial, v), 0.0), 3.4) : 0.0;
+    float sky_fill = (u_quality >= 4) ? (0.44 + 0.62 * diff + max(n.y, 0.0) * 0.06) : (0.44 + 0.58 * diff);
+    vec3 rim_col = (u_quality >= 5) ? vec3(0.22, 0.44, 0.68) * rim * 0.62 : vec3(0.11, 0.24, 0.38) * rim * 0.42;
+
+    vec3 shaded = base_col * sky_fill + rim_col;
+    if (u_quality >= 5) {
+        vec3 half_l = normalize(l + v);
+        float land_spec = pow(max(dot(n, half_l), 0.0), 22.0) * 0.07;
+        shaded += vec3(1.0, 0.95, 0.85) * land_spec;
+    }
 
     if (abs(prov_id - u_selected_id) < 0.4 && u_selected_id > 0.5) {
-        shaded = mix(shaded, vec3(0.98, 0.82, 0.34), 0.46) + vec3(0.08, 0.06, 0.01);
+        float glow_p = (u_quality >= 5) ? 0.14 : 0.08;
+        shaded = mix(shaded, vec3(0.98, 0.82, 0.34), 0.46) + vec3(glow_p, glow_p * 0.75, 0.01);
     }
     frag_color = vec4(shaded, 1.0);
+}
+"#;
+
+const POST_VS: &str = r#"#version 300 es
+precision highp float;
+out vec2 v_uv;
+void main() {
+    vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+    v_uv = pos * 0.5 + 0.5;
+    gl_Position = vec4(pos, 0.0, 1.0);
+}
+"#;
+
+const POST_FS: &str = r#"#version 300 es
+precision highp float;
+in vec2 v_uv;
+
+uniform sampler2D u_scene_tex;
+uniform vec2 u_texel_size;
+uniform int u_cinematic;
+
+out vec4 frag_color;
+
+vec3 aces_film(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+void main() {
+    vec3 base = texture(u_scene_tex, v_uv).rgb;
+    if (u_cinematic == 0) {
+        frag_color = vec4(base, 1.0);
+        return;
+    }
+
+    vec2 offsets[12] = vec2[12](
+        vec2( 1.0,  0.0), vec2(-1.0,  0.0), vec2( 0.0,  1.0), vec2( 0.0, -1.0),
+        vec2( 2.2,  2.2), vec2(-2.2,  2.2), vec2( 2.2, -2.2), vec2(-2.2, -2.2),
+        vec2( 4.0,  1.4), vec2(-4.0, -1.4), vec2( 1.4, -4.0), vec2(-1.4,  4.0)
+    );
+
+    vec3 bloom = vec3(0.0);
+    float w_sum = 0.0;
+    for (int i = 0; i < 12; ++i) {
+        vec3 s = texture(u_scene_tex, clamp(v_uv + offsets[i] * u_texel_size * 1.9, vec2(0.001), vec2(0.999))).rgb;
+        float lum = dot(s, vec3(0.2126, 0.7152, 0.0722));
+        float bright = smoothstep(0.45, 0.95, lum);
+        float w = (i < 4) ? 1.0 : ((i < 8) ? 0.65 : 0.38);
+        bloom += s * bright * w;
+        w_sum += w;
+    }
+    bloom /= max(w_sum, 1.0);
+
+    vec2 center_vec = v_uv - vec2(0.5);
+    float dist2 = dot(center_vec, center_vec);
+    vec2 shift = center_vec * dist2 * u_texel_size * 3.2;
+    base.r = mix(base.r, texture(u_scene_tex, clamp(v_uv + shift, vec2(0.001), vec2(0.999))).r, 0.35);
+    base.b = mix(base.b, texture(u_scene_tex, clamp(v_uv - shift, vec2(0.001), vec2(0.999))).b, 0.35);
+
+    vec3 hdr = base * 1.15 + bloom * 0.62;
+    vec3 mapped = aces_film(hdr);
+    mapped = pow(mapped, vec3(0.95));
+    mapped = mix(mapped, mapped * vec3(1.04, 1.01, 0.96), 0.35);
+
+    float vig = 1.0 - smoothstep(0.34, 0.99, length(center_vec * vec2(1.15, 1.0)) * 1.24);
+    mapped *= mix(0.75, 1.0, vig);
+
+    frag_color = vec4(mapped, 1.0);
 }
 "#;
 
@@ -181,11 +309,23 @@ in vec4 v_col;
 in vec4 v_params;
 
 uniform sampler2D u_font_tex;
+uniform sampler2D u_helmet_tex;
+uniform sampler2D u_flags_tex;
 
 out vec4 frag_color;
 
 void main() {
     float mode = v_params.w;
+    if (mode < -2.5) {
+        vec4 tx = texture(u_flags_tex, v_uv);
+        frag_color = vec4(tx.rgb * v_col.rgb, tx.a * v_col.a);
+        return;
+    }
+    if (mode < -1.5) {
+        vec4 tx = texture(u_helmet_tex, v_uv);
+        frag_color = tx * v_col;
+        return;
+    }
     if (mode < -0.5) {
         float alpha = texture(u_font_tex, v_uv).r;
         frag_color = vec4(v_col.rgb, v_col.a * alpha);
@@ -310,7 +450,6 @@ impl FontAtlas {
             self.row_h = 0;
         }
         if self.cursor_y + gh + 2 >= self.atlas_size {
-            // Resetear cursor si se llena en sesiones muy largas
             self.cursor_x = 2;
             self.cursor_y = 2;
             self.row_h = 0;
@@ -355,19 +494,31 @@ impl FontAtlas {
 pub struct Gles3Renderer {
     gl: glow::Context,
     map_prog: glow::Program,
+    post_prog: glow::Program,
     ui_prog: glow::Program,
     ocean_mesh: Option<GpuMesh>,
     latam_mesh: Option<GpuMesh>,
     world_mesh: Option<GpuMesh>,
     border_meshes: Vec<GpuMesh>,
     palette_tex: glow::Texture,
+    helmet_tex: glow::Texture,
+    flags_tex: glow::Texture,
+    flags_uv: HashMap<String, [f32; 4]>,
     pick_fbo: glow::Framebuffer,
     pick_tex: glow::Texture,
     pick_rbo: glow::Renderbuffer,
+    scene_fbo: glow::Framebuffer,
+    scene_tex: glow::Texture,
+    scene_rbo: glow::Renderbuffer,
+    scene_w: i32,
+    scene_h: i32,
+    post_vao: glow::VertexArray,
     ui_vao: glow::VertexArray,
     ui_vbo: glow::Buffer,
     font: FontAtlas,
     country_labels: Vec<CountryLabel>,
+    battalion_markers: Vec<BattalionMapMarker>,
+    march_markers: Vec<MarchMapMarker>,
     pub width: i32,
     pub height: i32,
     pub cam_lon_deg: f32,
@@ -386,10 +537,10 @@ impl Gles3Renderer {
         Ok(renderer)
     }
 
-    /// Inicializa únicamente shaders, FBO, paleta y fuente TTF para mostrar el primer frame
-    /// de carga en milisegundos mientras el resto del mundo se procesa en segundo plano.
+    /// Inicializa shaders, FBOs, texturas WebP placeholder y fuente TTF para el primer frame inmediato.
     pub unsafe fn new_minimal(gl: glow::Context, font_bytes: &[u8]) -> Result<Self, String> {
         let map_prog = unsafe { compile_program(&gl, MAP_VS, MAP_FS)? };
+        let post_prog = unsafe { compile_program(&gl, POST_VS, POST_FS)? };
         let ui_prog = unsafe { compile_program(&gl, UI_VS, UI_FS)? };
 
         let palette_tex = unsafe { gl.create_texture()? };
@@ -411,10 +562,20 @@ impl Gles3Renderer {
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
         }
 
+        let helmet_tex = unsafe { create_rgba_tex(&gl, 1, 1, &[255, 255, 255, 0], true)? };
+        let flags_tex = unsafe { create_rgba_tex(&gl, 1, 1, &[40, 56, 76, 255], true)? };
+
         let pick_fbo = unsafe { gl.create_framebuffer()? };
         let pick_tex = unsafe { gl.create_texture()? };
         let pick_rbo = unsafe { gl.create_renderbuffer()? };
         unsafe { init_pick_target(&gl, pick_fbo, pick_tex, pick_rbo, 640, 360) };
+
+        let scene_fbo = unsafe { gl.create_framebuffer()? };
+        let scene_tex = unsafe { gl.create_texture()? };
+        let scene_rbo = unsafe { gl.create_renderbuffer()? };
+        unsafe { init_scene_target(&gl, scene_fbo, scene_tex, scene_rbo, 1280, 720) };
+
+        let post_vao = unsafe { gl.create_vertex_array()? };
 
         let ui_vao = unsafe { gl.create_vertex_array()? };
         let ui_vbo = unsafe { gl.create_buffer()? };
@@ -438,25 +599,81 @@ impl Gles3Renderer {
         Ok(Self {
             gl,
             map_prog,
+            post_prog,
             ui_prog,
             ocean_mesh: None,
             latam_mesh: None,
             world_mesh: None,
             border_meshes: Vec::new(),
             palette_tex,
+            helmet_tex,
+            flags_tex,
+            flags_uv: HashMap::new(),
             pick_fbo,
             pick_tex,
             pick_rbo,
+            scene_fbo,
+            scene_tex,
+            scene_rbo,
+            scene_w: 1280,
+            scene_h: 720,
+            post_vao,
             ui_vao,
             ui_vbo,
             font,
             country_labels: Vec::new(),
+            battalion_markers: Vec::new(),
+            march_markers: Vec::new(),
             width: 1280,
             height: 720,
             cam_lon_deg: -62.0,
             cam_lat_deg: -16.0,
             cam_dist: 19.5,
         })
+    }
+
+    /// Decodifica y sube a GPU las texturas WebP sin pérdida (`icons/infantry_helmet.webp` y `icons/flags_atlas.webp`)
+    /// junto al diccionario UV de 235 países (`data/flags_uv.txt`).
+    pub unsafe fn upload_webp_assets(
+        &mut self,
+        helmet_webp: Option<&[u8]>,
+        flags_webp: Option<&[u8]>,
+        flags_uv_txt: Option<&str>,
+    ) {
+        if let Some(bytes) = helmet_webp {
+            match decode_webp_rgba(bytes) {
+                Ok((w, h, rgba)) => unsafe {
+                    upload_rgba_into_tex(&self.gl, self.helmet_tex, w, h, &rgba);
+                },
+                Err(e) => log::warn!("No se pudo decodificar infantry_helmet.webp: {e}"),
+            }
+        }
+        if let Some(bytes) = flags_webp {
+            match decode_webp_rgba(bytes) {
+                Ok((w, h, rgba)) => unsafe {
+                    upload_rgba_into_tex(&self.gl, self.flags_tex, w, h, &rgba);
+                },
+                Err(e) => log::warn!("No se pudo decodificar flags_atlas.webp: {e}"),
+            }
+        }
+        if let Some(txt) = flags_uv_txt {
+            if let Ok(entries) = parse_txt(txt) {
+                self.flags_uv.clear();
+                for e in entries {
+                    if e.key == "flag" {
+                        if let Some(blk) = e.value.as_block() {
+                            if let Some(iso) = block_str(blk, "iso") {
+                                let u0 = block_f32(blk, "u0", 0.0);
+                                let v0 = block_f32(blk, "v0", 0.0);
+                                let u1 = block_f32(blk, "u1", 1.0);
+                                let v1 = block_f32(blk, "v1", 1.0);
+                                self.flags_uv.insert(iso.to_string(), [u0, v0, u1, v1]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     pub unsafe fn attach_world_glb(&mut self, glb: &LoadedWorldGlb) -> Result<(), String> {
@@ -483,10 +700,9 @@ impl Gles3Renderer {
         Ok(())
     }
 
-    /// Pre-rasteriza los glifos comunes (ASCII + español) durante la carga inicial
-    /// para evitar micro-tirones al abrir menús o mostrar etiquetas de países.
+    /// Pre-rasteriza los glifos comunes (ASCII + español) durante la carga inicial.
     pub unsafe fn warmup_font(&mut self) {
-        let chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÜÑabcdefghijklmnopqrstuvwxyzáéíóúüñ0123456789.,:%+-/()•| ";
+        let chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÜÑabcdefghijklmnopqrstuvwxyzáéíóúüñ0123456789.,:%+-/()•|~ ";
         for px in [12u32, 16u32, 20u32] {
             for ch in chars.chars() {
                 unsafe {
@@ -498,6 +714,15 @@ impl Gles3Renderer {
 
     pub fn set_country_labels(&mut self, labels: Vec<CountryLabel>) {
         self.country_labels = labels;
+    }
+
+    pub fn set_map_battalions(
+        &mut self,
+        battalions: Vec<BattalionMapMarker>,
+        marches: Vec<MarchMapMarker>,
+    ) {
+        self.battalion_markers = battalions;
+        self.march_markers = marches;
     }
 
     pub unsafe fn resize(&mut self, w: i32, h: i32) {
@@ -513,6 +738,20 @@ impl Gles3Renderer {
                 self.width,
                 self.height,
             );
+            self.ensure_scene_target_size(self.width, self.height);
+        }
+    }
+
+    unsafe fn ensure_scene_target_size(&mut self, target_w: i32, target_h: i32) {
+        let tw = target_w.max(64);
+        let th = target_h.max(64);
+        if self.scene_w == tw && self.scene_h == th {
+            return;
+        }
+        self.scene_w = tw;
+        self.scene_h = th;
+        unsafe {
+            init_scene_target(&self.gl, self.scene_fbo, self.scene_tex, self.scene_rbo, tw, th);
         }
     }
 
@@ -537,8 +776,6 @@ impl Gles3Renderer {
         let aspect = (self.width as f32) / (self.height as f32).max(1.0);
         let proj = Mat4::perspective_rh_gl(42.0_f32.to_radians(), aspect, 0.5, 120.0);
 
-        // Coordenadas de Blender exportadas con +Y arriba:
-        // Blender (x, y, z) -> glTF (x, z, -y)
         let phi = self.cam_lon_deg.to_radians();
         let theta = self.cam_lat_deg.to_radians();
         let dir = Vec3::new(
@@ -571,6 +808,8 @@ impl Gles3Renderer {
             set_mat4(&self.gl, self.map_prog, "u_model", &model);
             set_vec3(&self.gl, self.map_prog, "u_cam_pos", cam_pos);
             set_i32(&self.gl, self.map_prog, "u_pass_mode", 3);
+            set_i32(&self.gl, self.map_prog, "u_quality", 0);
+            set_f32(&self.gl, self.map_prog, "u_time", 0.0);
 
             if let Some(m) = &self.ocean_mesh {
                 draw_mesh(&self.gl, m);
@@ -590,7 +829,7 @@ impl Gles3Renderer {
                 1,
                 glow::RGBA,
                 glow::UNSIGNED_BYTE,
-                glow::PixelPackData::Slice(Some(&mut pixel)),
+                glow::PixelUnpackData::Slice(Some(&mut pixel)),
             );
             self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             let id = (pixel[0] as u32) + ((pixel[1] as u32) << 8);
@@ -604,14 +843,31 @@ impl Gles3Renderer {
         ui_cmds: &[UiDrawCmd],
         selected_prov_id: Option<u32>,
         show_borders: bool,
+        quality: GraphicsQuality,
+        cinematic_filter: bool,
+        time_s: f32,
     ) {
-        unsafe {
-            self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-            self.gl.viewport(0, 0, self.width, self.height);
-            self.gl.clear_color(0.03, 0.05, 0.09, 1.0);
-            self.gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        let res_scale = quality.resolution_scale();
+        let use_offscreen = show_globe && (cinematic_filter || res_scale < 0.99);
 
+        if use_offscreen {
+            let sw = ((self.width as f32) * res_scale).round() as i32;
+            let sh = ((self.height as f32) * res_scale).round() as i32;
+            unsafe { self.ensure_scene_target_size(sw, sh) };
+        }
+
+        unsafe {
             if show_globe {
+                if use_offscreen {
+                    self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.scene_fbo));
+                    self.gl.viewport(0, 0, self.scene_w, self.scene_h);
+                } else {
+                    self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                    self.gl.viewport(0, 0, self.width, self.height);
+                }
+                self.gl.clear_color(0.025, 0.045, 0.085, 1.0);
+                self.gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+
                 self.gl.enable(glow::DEPTH_TEST);
                 self.gl.depth_mask(true);
                 self.gl.disable(glow::BLEND);
@@ -626,6 +882,8 @@ impl Gles3Renderer {
                 set_vec3(&self.gl, self.map_prog, "u_cam_pos", cam_pos);
                 set_vec3(&self.gl, self.map_prog, "u_light_dir", light_dir);
                 set_f32(&self.gl, self.map_prog, "u_selected_id", selected_prov_id.unwrap_or(0) as f32);
+                set_i32(&self.gl, self.map_prog, "u_quality", quality as i32);
+                set_f32(&self.gl, self.map_prog, "u_time", time_s);
 
                 self.gl.active_texture(glow::TEXTURE0);
                 self.gl.bind_texture(glow::TEXTURE_2D, Some(self.palette_tex));
@@ -653,9 +911,36 @@ impl Gles3Renderer {
                     self.gl.depth_mask(true);
                     self.gl.disable(glow::BLEND);
                 }
+
+                if use_offscreen {
+                    self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                    self.gl.viewport(0, 0, self.width, self.height);
+                    self.gl.disable(glow::DEPTH_TEST);
+                    self.gl.disable(glow::BLEND);
+                    self.gl.use_program(Some(self.post_prog));
+                    self.gl.active_texture(glow::TEXTURE0);
+                    self.gl.bind_texture(glow::TEXTURE_2D, Some(self.scene_tex));
+                    set_i32(&self.gl, self.post_prog, "u_scene_tex", 0);
+                    if let Some(loc) = self.gl.get_uniform_location(self.post_prog, "u_texel_size") {
+                        self.gl.uniform_2_f32(
+                            Some(&loc),
+                            1.0 / (self.scene_w as f32).max(1.0),
+                            1.0 / (self.scene_h as f32).max(1.0),
+                        );
+                    }
+                    set_i32(&self.gl, self.post_prog, "u_cinematic", if cinematic_filter { 1 } else { 0 });
+                    self.gl.bind_vertex_array(Some(self.post_vao));
+                    self.gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                    self.gl.bind_vertex_array(None);
+                }
+            } else {
+                self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                self.gl.viewport(0, 0, self.width, self.height);
+                self.gl.clear_color(0.03, 0.05, 0.09, 1.0);
+                self.gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
             }
 
-            // Pasada 2D: etiquetas de países y luego primitivas generadas por Lua 5.5 (`lua/ui_renderer.lua`)
+            // Pasada 2D nítida: etiquetas de países, batallones sobre el mapa y UI Lua 5.5
             self.gl.disable(glow::DEPTH_TEST);
             self.gl.enable(glow::BLEND);
             self.gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
@@ -663,13 +948,24 @@ impl Gles3Renderer {
             if let Some(loc) = self.gl.get_uniform_location(self.ui_prog, "u_viewport") {
                 self.gl.uniform_2_f32(Some(&loc), self.width as f32, self.height as f32);
             }
+
             self.gl.active_texture(glow::TEXTURE0);
             self.gl.bind_texture(glow::TEXTURE_2D, Some(self.font.tex));
             set_i32(&self.gl, self.ui_prog, "u_font_tex", 0);
+
+            self.gl.active_texture(glow::TEXTURE1);
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(self.helmet_tex));
+            set_i32(&self.gl, self.ui_prog, "u_helmet_tex", 1);
+
+            self.gl.active_texture(glow::TEXTURE2);
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(self.flags_tex));
+            set_i32(&self.gl, self.ui_prog, "u_flags_tex", 2);
+
             self.gl.bind_vertex_array(Some(self.ui_vao));
 
             if show_globe {
                 self.draw_country_labels();
+                self.draw_battalion_markers(time_s);
             }
 
             self.draw_ui_commands(ui_cmds);
@@ -677,9 +973,166 @@ impl Gles3Renderer {
         }
     }
 
-    /// Dibuja los nombres de los países proyectados sobre el globo 3D:
-    /// aparecen al alejar la cámara, adaptan su tamaño al nivel de zoom y se desvanecen
-    /// suavemente al acercarse a las provincias para no estorbar el detalle estatal.
+    fn project_sphere_dir(&self, mvp: &Mat4, cam_dir: Vec3, dir_arr: [f32; 3], min_dot: f32) -> Option<(f32, f32)> {
+        let dir = Vec3::from_array(dir_arr);
+        if dir.dot(cam_dir) < min_dot {
+            return None;
+        }
+        let world_p = dir * 10.07;
+        let clip = *mvp * world_p.extend(1.0);
+        if clip.w <= 0.001 {
+            return None;
+        }
+        let ndc_x = clip.x / clip.w;
+        let ndc_y = clip.y / clip.w;
+        if ndc_x.abs() > 0.96 || ndc_y.abs() > 0.92 {
+            return None;
+        }
+        let sx = (ndc_x * 0.5 + 0.5) * (self.width as f32);
+        let sy = (0.5 - ndc_y * 0.5) * (self.height as f32);
+        Some((sx, sy))
+    }
+
+    /// Dibuja las columnas de batallones en marcha (con línea de ruta) y las guarniciones
+    /// activas sobre el globo 3D usando la bandera del país y su contador de batallones.
+    unsafe fn draw_battalion_markers(&mut self, time_s: f32) {
+        if self.battalion_markers.is_empty() && self.march_markers.is_empty() {
+            return;
+        }
+        let vw = self.width as f32;
+        let vh = self.height as f32;
+        let ui_scale = (vh / 540.0).clamp(0.75, 2.2);
+        let (mvp, _, cam_pos) = self.camera_matrices();
+        let cam_dir = cam_pos.normalize();
+        let cam_d = self.cam_dist;
+
+        let mut verts: Vec<f32> = Vec::with_capacity(2048);
+        let mut placed_boxes: Vec<[f32; 4]> = Vec::new();
+        let px_size = (11.0 * ui_scale).round().clamp(10.0, 18.0) as u32;
+
+        // 1) Columnas en marcha en tiempo real (máxima prioridad visual)
+        let march_count = self.march_markers.len();
+        for idx in 0..march_count {
+            let m = self.march_markers[idx].clone();
+            let Some((cx, cy)) = self.project_sphere_dir(&mvp, cam_dir, m.cur_dir, 0.16) else {
+                continue;
+            };
+            let accent = match m.relation {
+                1 => [0.22, 0.80, 0.52, 0.95],
+                3 => [0.88, 0.25, 0.26, 0.95],
+                2 => [0.28, 0.62, 0.94, 0.95],
+                _ => [0.76, 0.72, 0.56, 0.90],
+            };
+            if let (Some((fx, fy)), Some((tx, ty))) = (
+                self.project_sphere_dir(&mvp, cam_dir, m.from_dir, 0.10),
+                self.project_sphere_dir(&mvp, cam_dir, m.to_dir, 0.10),
+            ) {
+                for step in 1..=5 {
+                    let t = (step as f32) / 6.0;
+                    let dx = fx + (tx - fx) * t;
+                    let dy = fy + (ty - fy) * t;
+                    let dot_r = 2.2 * ui_scale;
+                    push_ui_sdf_box(&mut verts, dx - dot_r, dy - dot_r, dot_r * 2.0, dot_r * 2.0, dot_r, 1.0, accent, accent);
+                }
+            }
+
+            let bw = 42.0 * ui_scale;
+            let bh = 20.0 * ui_scale;
+            let bx = cx - bw * 0.5;
+            let by = cy - bh * 0.5;
+            if bx < 4.0 || bx + bw > vw - 4.0 || by < vh * 0.14 || by + bh > vh * 0.80 {
+                continue;
+            }
+            placed_boxes.push([bx - 2.0, by - 2.0, bx + bw + 2.0, by + bh + 2.0]);
+
+            push_ui_sdf_box(&mut verts, bx + 1.0, by + 2.0, bw, bh, 4.0 * ui_scale, 3.0, [0.0, 0.0, 0.0, 0.48], [0.0, 0.0, 0.0, 0.48]);
+            push_ui_sdf_box(&mut verts, bx, by, bw, bh, 4.0 * ui_scale, 1.1, [0.07, 0.11, 0.16, 0.96], [0.04, 0.07, 0.10, 0.96]);
+            push_ui_sdf_box(&mut verts, bx, by, bw, bh, 4.0 * ui_scale, 501.4, accent, accent);
+
+            // Barra de progreso de marcha en la parte inferior del contador
+            push_ui_quad(&mut verts, bx + 3.0 * ui_scale, by + bh - 3.2 * ui_scale, (bw - 6.0 * ui_scale) * m.progress.clamp(0.08, 1.0), 2.0 * ui_scale, accent, accent);
+
+            let fw = 15.0 * ui_scale;
+            let fh = 10.5 * ui_scale;
+            if let Some(&uv) = self.flags_uv.get(&m.owner_iso) {
+                push_flag_quad(&mut verts, bx + 3.5 * ui_scale, by + 3.2 * ui_scale, fw, fh, uv, 1.0);
+            }
+            let num = format!("{}", m.battalions);
+            unsafe {
+                self.push_text_centered(&mut verts, &num, bx + 20.0 * ui_scale, by + 1.0, bw - 21.0 * ui_scale, bh - 4.0 * ui_scale, px_size, [0.98, 0.95, 0.85, 1.0]);
+            }
+        }
+
+        // 2) Guarniciones estacionadas
+        let bat_count = self.battalion_markers.len();
+        for idx in 0..bat_count {
+            let m = self.battalion_markers[idx].clone();
+            if cam_d > 29.0 && m.relation == 0 && m.battalions < 2 {
+                continue;
+            }
+            let Some((cx, cy)) = self.project_sphere_dir(&mvp, cam_dir, m.dir, 0.22) else {
+                continue;
+            };
+            let bw = 40.0 * ui_scale;
+            let bh = 18.0 * ui_scale;
+            let bx = cx - bw * 0.5;
+            let by = cy - bh * 0.5;
+            if bx < 4.0 || bx + bw > vw - 4.0 || by < vh * 0.145 || by + bh > vh * 0.79 {
+                continue;
+            }
+            let rect = [bx - 2.0, by - 2.0, bx + bw + 2.0, by + bh + 2.0];
+            let overlaps = placed_boxes.iter().any(|b| {
+                rect[0] < b[2] && rect[2] > b[0] && rect[1] < b[3] && rect[3] > b[1]
+            });
+            if overlaps {
+                continue;
+            }
+            placed_boxes.push(rect);
+
+            let border_col = if m.is_march_origin {
+                let p = 0.82 + 0.18 * (time_s * 5.0).sin();
+                [1.0 * p, 0.85 * p, 0.25, 1.0]
+            } else {
+                match m.relation {
+                    1 => [0.22, 0.78, 0.48, 0.95],
+                    3 => [0.84, 0.24, 0.24, 0.95],
+                    2 => [0.26, 0.58, 0.90, 0.95],
+                    _ => [0.55, 0.60, 0.68, 0.85],
+                }
+            };
+
+            if m.is_march_origin {
+                push_ui_sdf_box(&mut verts, bx - 2.5 * ui_scale, by - 2.5 * ui_scale, bw + 5.0 * ui_scale, bh + 5.0 * ui_scale, 5.5 * ui_scale, 502.0, border_col, border_col);
+            }
+            push_ui_sdf_box(&mut verts, bx + 1.0, by + 1.8, bw, bh, 3.8 * ui_scale, 2.8, [0.0, 0.0, 0.0, 0.40], [0.0, 0.0, 0.0, 0.40]);
+            push_ui_sdf_box(&mut verts, bx, by, bw, bh, 3.8 * ui_scale, 1.1, [0.08, 0.12, 0.17, 0.93], [0.05, 0.08, 0.12, 0.93]);
+            push_ui_sdf_box(&mut verts, bx, by, bw, bh, 3.8 * ui_scale, 501.2, border_col, border_col);
+
+            let fw = 15.0 * ui_scale;
+            let fh = 10.5 * ui_scale;
+            if let Some(&uv) = self.flags_uv.get(&m.owner_iso) {
+                push_flag_quad(&mut verts, bx + 3.5 * ui_scale, by + (bh - fh) * 0.5, fw, fh, uv, 1.0);
+            }
+            let num = format!("{}", m.battalions);
+            unsafe {
+                self.push_text_centered(&mut verts, &num, bx + 19.5 * ui_scale, by, bw - 20.5 * ui_scale, bh, px_size, [0.96, 0.93, 0.85, 1.0]);
+            }
+        }
+
+        if !verts.is_empty() {
+            unsafe {
+                self.gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.ui_vbo));
+                self.gl.buffer_data_u8_slice(
+                    glow::ARRAY_BUFFER,
+                    as_u8_slice(&verts),
+                    glow::DYNAMIC_DRAW,
+                );
+                self.gl.draw_arrays(glow::TRIANGLES, 0, (verts.len() / 12) as i32);
+            }
+        }
+    }
+
+    /// Dibuja los nombres de los países proyectados sobre el globo 3D.
     unsafe fn draw_country_labels(&mut self) {
         if self.country_labels.is_empty() || self.cam_dist <= 13.8 {
             return;
@@ -695,7 +1148,6 @@ impl Gles3Renderer {
         let mut text_verts: Vec<f32> = Vec::new();
         let mut placed_boxes: Vec<[f32; 4]> = Vec::new();
 
-        // Tomamos una copia temporal de metadatos mínimos para poder rasterizar con &mut self.font
         let label_count = self.country_labels.len();
         for idx in 0..label_count {
             let (anchor_arr, spread_deg, prov_count) = {
@@ -710,10 +1162,6 @@ impl Gles3Renderer {
             }
             let horizon_fade = ((dot_cam - 0.22) / 0.22).clamp(0.0, 1.0);
 
-            // Reglas de distancia por tamaño del país:
-            // - Grandes: visibles nítidamente al alejar al máximo (34.0) hasta desvanecerse (18.0 -> 14.0)
-            // - Medianos: aparecen al acercarse bajo 31.0 y se ocultan (17.2 -> 13.8)
-            // - Pequeños: solo en zoom regional (bajo 24.5) y desaparecen pronto (16.4 -> 13.8)
             let (appear_far, disappear_start, disappear_end) = if prov_count >= 12 || spread_deg >= 12.0 {
                 (42.0_f32, 18.0_f32, 14.0_f32)
             } else if prov_count >= 4 || spread_deg >= 4.5 {
@@ -747,7 +1195,6 @@ impl Gles3Renderer {
             let sx = (ndc_x * 0.5 + 0.5) * vw;
             let sy = (0.5 - ndc_y * 0.5) * vh;
 
-            // Tamaño adaptativo a la distancia de cámara (cuantizado de 2 en 2 px para cuidar el atlas)
             let zoom_scale = (22.0 / cam_d).clamp(0.74, 1.32);
             let tier_base = 10.0 + (spread_deg * 0.26).min(6.5);
             let raw_px = tier_base * zoom_scale * ui_scale;
@@ -788,30 +1235,8 @@ impl Gles3Renderer {
                 if gm.w > 0.0 && gm.h > 0.0 {
                     let gx = cx + gm.xmin;
                     let gy = baseline - gm.h - gm.ymin;
-                    push_tex_quad(
-                        &mut text_verts,
-                        gx + sh_off,
-                        gy + sh_off,
-                        gm.w,
-                        gm.h,
-                        gm.u0,
-                        gm.v0,
-                        gm.u1,
-                        gm.v1,
-                        shadow_col,
-                    );
-                    push_tex_quad(
-                        &mut text_verts,
-                        gx,
-                        gy,
-                        gm.w,
-                        gm.h,
-                        gm.u0,
-                        gm.v0,
-                        gm.u1,
-                        gm.v1,
-                        main_col,
-                    );
+                    push_tex_quad(&mut text_verts, gx + sh_off, gy + sh_off, gm.w, gm.h, gm.u0, gm.v0, gm.u1, gm.v1, shadow_col);
+                    push_tex_quad(&mut text_verts, gx, gy, gm.w, gm.h, gm.u0, gm.v0, gm.u1, gm.v1, main_col);
                 }
                 cx += gm.advance;
             }
@@ -849,6 +1274,16 @@ impl Gles3Renderer {
                 UiDrawCmd::RoundedBorder { x, y, w, h, radius, thick, col } => {
                     let mode = 500.0 + thick.max(0.5);
                     push_ui_sdf_box(&mut verts, *x, *y, *w, *h, *radius, mode, *col, *col);
+                }
+                UiDrawCmd::Image { asset: _, x, y, w, h, tint } => {
+                    push_image_quad(&mut verts, *x, *y, *w, *h, *tint);
+                }
+                UiDrawCmd::Flag { iso, x, y, w, h, alpha } => {
+                    if let Some(&uv) = self.flags_uv.get(iso.as_str()) {
+                        push_flag_quad(&mut verts, *x, *y, *w, *h, uv, *alpha);
+                    } else {
+                        push_ui_quad(&mut verts, *x, *y, *w, *h, [0.16, 0.24, 0.34, *alpha], [0.10, 0.16, 0.24, *alpha]);
+                    }
                 }
                 UiDrawCmd::TextCentered { text, x, y, w, h, px_size, col } => {
                     unsafe {
@@ -974,6 +1409,75 @@ impl Gles3Renderer {
     }
 }
 
+fn decode_webp_rgba(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    let mut dec = image_webp::WebPDecoder::new(Cursor::new(bytes))
+        .map_err(|e| format!("Error abriendo WebP: {e:?}"))?;
+    let (w, h) = dec.dimensions();
+    let has_alpha = dec.has_alpha();
+    let buf_size = dec
+        .output_buffer_size()
+        .ok_or_else(|| "Buffer WebP excede tamaño soportado".to_string())?;
+    let mut raw = vec![0u8; buf_size];
+    dec.read_image(&mut raw)
+        .map_err(|e| format!("Error decodificando WebP: {e:?}"))?;
+    if has_alpha {
+        Ok((w, h, raw))
+    } else {
+        let mut rgba = Vec::with_capacity((w as usize) * (h as usize) * 4);
+        for chunk in raw.chunks_exact(3) {
+            rgba.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
+        }
+        Ok((w, h, rgba))
+    }
+}
+
+unsafe fn create_rgba_tex(
+    gl: &glow::Context,
+    w: u32,
+    h: u32,
+    rgba: &[u8],
+    clamp_edge: bool,
+) -> Result<glow::Texture, String> {
+    let tex = unsafe { gl.create_texture()? };
+    unsafe {
+        upload_rgba_into_tex(gl, tex, w, h, rgba);
+        let wrap = if clamp_edge {
+            glow::CLAMP_TO_EDGE as i32
+        } else {
+            glow::REPEAT as i32
+        };
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, wrap);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, wrap);
+    }
+    Ok(tex)
+}
+
+unsafe fn upload_rgba_into_tex(
+    gl: &glow::Context,
+    tex: glow::Texture,
+    w: u32,
+    h: u32,
+    rgba: &[u8],
+) {
+    unsafe {
+        gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+        gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA8 as i32,
+            w as i32,
+            h as i32,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(Some(rgba)),
+        );
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+    }
+}
+
 fn push_ui_quad(
     out: &mut Vec<f32>,
     x: f32,
@@ -1071,6 +1575,50 @@ fn push_tex_quad(
     }
 }
 
+fn push_image_quad(
+    out: &mut Vec<f32>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    c: [f32; 4],
+) {
+    let pts = [
+        [x, y, 0.0, 0.0],
+        [x + w, y, 1.0, 0.0],
+        [x + w, y + h, 1.0, 1.0],
+        [x, y, 0.0, 0.0],
+        [x + w, y + h, 1.0, 1.0],
+        [x, y + h, 0.0, 1.0],
+    ];
+    for p in pts {
+        out.extend_from_slice(&[p[0], p[1], p[2], p[3], c[0], c[1], c[2], c[3], 0.0, 0.0, 0.0, -2.0]);
+    }
+}
+
+fn push_flag_quad(
+    out: &mut Vec<f32>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    uv: [f32; 4],
+    alpha: f32,
+) {
+    let [u0, v0, u1, v1] = uv;
+    let pts = [
+        [x, y, u0, v0],
+        [x + w, y, u1, v0],
+        [x + w, y + h, u1, v1],
+        [x, y, u0, v0],
+        [x + w, y + h, u1, v1],
+        [x, y + h, u0, v1],
+    ];
+    for p in pts {
+        out.extend_from_slice(&[p[0], p[1], p[2], p[3], 1.0, 1.0, 1.0, alpha, 0.0, 0.0, 0.0, -3.0]);
+    }
+}
+
 unsafe fn upload_map_mesh(gl: &glow::Context, mesh: &MapMeshData) -> Result<GpuMesh, String> {
     unsafe {
         let vao = gl.create_vertex_array()?;
@@ -1144,6 +1692,45 @@ unsafe fn init_pick_target(
         );
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
         gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
+
+        gl.bind_renderbuffer(glow::RENDERBUFFER, Some(rbo));
+        gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT16, safe_w, safe_h);
+        gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, Some(rbo));
+        gl.bind_texture(glow::TEXTURE_2D, None);
+        gl.bind_renderbuffer(glow::RENDERBUFFER, None);
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+    }
+}
+
+unsafe fn init_scene_target(
+    gl: &glow::Context,
+    fbo: glow::Framebuffer,
+    tex: glow::Texture,
+    rbo: glow::Renderbuffer,
+    w: i32,
+    h: i32,
+) {
+    let safe_w = w.max(64);
+    let safe_h = h.max(64);
+    unsafe {
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+        gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA8 as i32,
+            safe_w,
+            safe_h,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(None),
+        );
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
+        gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
         gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
 
         gl.bind_renderbuffer(glow::RENDERBUFFER, Some(rbo));

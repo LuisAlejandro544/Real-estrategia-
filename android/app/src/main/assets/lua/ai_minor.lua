@@ -2,7 +2,8 @@
 -- Lógica de IA ligera / menor ejecutada en Lua 5.5 (moddeable).
 -- En modo Tiempo Real, Rust ejecuta ticks diarios de movimiento/economía y llama a
 -- `run_ai_minor_month()` una vez al mes para evitar lag en el teléfono.
--- Todo cálculo pesado de guerra (A* sobre 4,198 estados) sigue delegándose a Rust.
+-- El reclutamiento realista limita los batallones de cada país a sus centros urbanos principales
+-- (capital + grandes ciudades estratégicas), nunca en todas las provincias rurales.
 
 function evaluate_lua_diplomacy(target_iso, proposal_type)
     local target = engine.get_nation_info(target_iso)
@@ -85,11 +86,15 @@ function run_ai_minor_month()
                 else
                     engine.ai_build_capital(n.iso, "factory")
                 end
-            elseif n.treasury > 340 and n.divisions < 6 then
-                engine.ai_recruit_capital(n.iso, "infantry")
+            elseif n.treasury > 340 and (n.battalions or n.divisions or 0) < (n.battalion_cap or 6) then
+                if type(engine.ai_recruit_realistic) == "function" then
+                    engine.ai_recruit_realistic(n.iso, "infantry")
+                else
+                    engine.ai_recruit_capital(n.iso, "infantry")
+                end
             end
         else
-            -- Delegar pathfinding A* sobre 4,198 estados y frentes de batalla a Rust
+            -- Delegar pathfinding A*, reclutamiento realista y marchas en tiempo real a Rust
             engine.run_heavy_war_ai(n.iso)
         end
     end

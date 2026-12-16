@@ -1,5 +1,5 @@
 # gui/screen_military.txt
-# Pantalla dedicada de Estado Mayor y Reclutamiento de Infantería con icono de casco, cantidad y confirmación.
+# Pantalla dedicada de Estado Mayor y Reclutamiento de Batallones con icono WebP, bandera, cantidad y confirmación.
 
 screen = {
     id = "military"
@@ -8,46 +8,47 @@ screen = {
     panel = { id = "mil_bg" x = 0.03 y = 0.04 w = 0.94 h = 0.92 style = "bg_panel" border = "border_gold" frame = "ornate" }
     panel = { id = "mil_hdr" x = 0.03 y = 0.04 w = 0.94 h = 0.125 style = "bg_header" border = "border_gold" }
 
-    label = { id = "mil_title" x = 0.055 y = 0.054 w = 0.68 h = 0.045 text = "ESTADO MAYOR Y RECLUTAMIENTO" size = 20 color = "text_gold" align = "left" }
-    label = { id = "mil_sub" x = 0.055 y = 0.106 w = 0.68 h = 0.038 text = "Infantería de Línea • Elige la cantidad y confirma el despliegue" size = 12 color = "text_secondary" align = "left" }
+    flag  = { id = "mil_player_flag" x = 0.048 y = 0.060 w = 0.065 h = 0.082 bind = "hud_player_flag" border = "border_gold" }
+    label = { id = "mil_title" x = 0.125 y = 0.054 w = 0.62 h = 0.045 text = "ESTADO MAYOR Y RECLUTAMIENTO" size = 20 color = "text_gold" align = "left" }
+    label = { id = "mil_sub" x = 0.125 y = 0.106 w = 0.62 h = 0.038 text = "Batallones de Infantería • Elige la cantidad y confirma el despliegue" size = 12 color = "text_secondary" align = "left" }
     button = { id = "mil_back" x = 0.77 y = 0.062 w = 0.175 h = 0.08 text = "VOLVER AL MAPA" style = "bg_button" text_color = "text_primary" on_click = "on_back_campaign" }
 
-    # Columna izquierda: Fuerzas activas, ficha con icono de casco y botón de confirmación
+    # Columna izquierda: Fuerzas activas, ficha con icono WebP del casco y botón de confirmación
     panel = { id = "mil_summary" x = 0.05 y = 0.19 w = 0.43 h = 0.74 style = "bg_card" border = "border_bronze" frame = "ornate" }
     label = { id = "mil_sum_hdr" x = 0.07 y = 0.208 w = 0.39 h = 0.034 text = "FUERZAS ACTIVAS Y DESPLIEGUE" size = 13 color = "text_gold" align = "left" }
     panel = { id = "mil_div_1" x = 0.07 y = 0.246 w = 0.39 h = 0.004 style = "border_bronze" frame = "divider" }
 
     panel = { id = "mil_force_box" x = 0.07 y = 0.260 w = 0.39 h = 0.192 style = "bg_inset" border = "border_subtle" frame = "inset" }
-    label = { id = "mil_sum_body" x = 0.084 y = 0.270 w = 0.362 h = 0.174 text = "Divisiones activas" bind = "military_summary" size = 11.5 color = "text_primary" align = "left" }
+    label = { id = "mil_sum_body" x = 0.084 y = 0.270 w = 0.362 h = 0.174 text = "Batallones activos" bind = "military_summary" size = 11.5 color = "text_primary" align = "left" }
 
-    label = { id = "mil_unit_hdr" x = 0.07 y = 0.466 w = 0.39 h = 0.034 text = "UNIDAD SELECCIONADA" size = 13 color = "text_gold" align = "left" }
+    label = { id = "mil_unit_hdr" x = 0.07 y = 0.466 w = 0.39 h = 0.034 text = "BATALLÓN SELECCIONADO" size = 13 color = "text_gold" align = "left" }
     panel = { id = "mil_unit_box" x = 0.07 y = 0.504 w = 0.39 h = 0.240 style = "bg_inset" border = "border_gold" frame = "inset" }
-    panel = { id = "mil_icon_helmet_left" x = 0.084 y = 0.528 w = 0.095 h = 0.190 style = "bg_badge" border = "border_gold" frame = "icon_helmet" }
-    label = { id = "mil_sel_title" x = 0.190 y = 0.520 w = 0.256 h = 0.038 text = "División de Infantería" bind = "mil_selected_unit_title" size = 13.5 color = "text_gold" align = "left" }
+    panel = { id = "mil_icon_helmet_left" x = 0.084 y = 0.528 w = 0.095 h = 0.190 style = "bg_badge" border = "border_gold" frame = "img:icons/infantry_helmet.webp" }
+    label = { id = "mil_sel_title" x = 0.190 y = 0.520 w = 0.256 h = 0.038 text = "Batallón de Infantería" bind = "mil_selected_unit_title" size = 13.5 color = "text_gold" align = "left" }
     label = { id = "mil_sel_stats" x = 0.190 y = 0.562 w = 0.256 h = 0.172 text = "Costo: 140 Oro • 450 Reclutas" bind = "mil_selected_unit_stats" size = 11 color = "text_primary" align = "left" }
 
     label = { id = "mil_rec_feedback" x = 0.07 y = 0.756 w = 0.39 h = 0.054 text = "Listo para confirmar reclutamiento." bind = "mil_recruit_feedback" size = 11 color = "text_secondary" align = "left" }
     button = { id = "btn_confirm_recruit" x = 0.07 y = 0.820 w = 0.39 h = 0.088 text = "CONFIRMAR RECLUTAMIENTO" bind = "mil_confirm_btn_text" style = "bg_button_primary" text_color = "text_dark" on_click = "on_confirm_recruit" }
 
-    # Columna derecha: Infantería única con casco militar, selector de cantidad y resumen de orden
+    # Columna derecha: Infantería única con casco WebP, selector de cantidad y resumen de orden
     panel = { id = "mil_recruit_box" x = 0.50 y = 0.19 w = 0.45 h = 0.74 style = "bg_card" border = "border_gold" }
     label = { id = "mil_rec_hdr" x = 0.52 y = 0.208 w = 0.41 h = 0.034 text = "CUERPO DE INFANTERÍA" size = 13 color = "text_gold" align = "left" }
     panel = { id = "mil_div_2" x = 0.52 y = 0.246 w = 0.41 h = 0.004 style = "border_bronze" frame = "divider" }
 
     panel = { id = "mil_inf_card" x = 0.52 y = 0.260 w = 0.41 h = 0.192 style = "bg_inset" border = "border_gold" frame = "inset" }
-    panel = { id = "mil_icon_helmet_card" x = 0.534 y = 0.282 w = 0.085 h = 0.148 style = "bg_badge" border = "border_gold" frame = "icon_helmet" }
-    button = { id = "rec_inf" x = 0.630 y = 0.278 w = 0.286 h = 0.084 text = "Infantería [ACTIVA]" bind = "btn_unit_infantry" style = "bg_button_active" text_color = "text_primary" on_click = "on_select_unit_infantry" }
-    label = { id = "mil_inf_desc" x = 0.630 y = 0.372 w = 0.286 h = 0.068 text = "Tropa regular de línea. 140 Oro / 450 Reclutas por división." bind = "mil_infantry_subtitle" size = 11 color = "text_secondary" align = "left" }
+    panel = { id = "mil_icon_helmet_card" x = 0.534 y = 0.282 w = 0.085 h = 0.148 style = "bg_badge" border = "border_gold" frame = "img:icons/infantry_helmet.webp" }
+    button = { id = "rec_inf" x = 0.630 y = 0.278 w = 0.286 h = 0.084 text = "Batallón [ACTIVO]" bind = "btn_unit_infantry" style = "bg_button_active" text_color = "text_primary" on_click = "on_select_unit_infantry" }
+    label = { id = "mil_inf_desc" x = 0.630 y = 0.372 w = 0.286 h = 0.068 text = "Batallón regular (~800 efectivos). 140 Oro / 450 Reclutas." bind = "mil_infantry_subtitle" size = 11 color = "text_secondary" align = "left" }
 
-    label = { id = "mil_qty_hdr" x = 0.52 y = 0.468 w = 0.41 h = 0.032 text = "CANTIDAD DE DIVISIONES A RECLUTAR" size = 12 color = "text_gold" align = "left" }
-    button = { id = "btn_qty_1" x = 0.520 y = 0.508 w = 0.128 h = 0.088 text = "1x Div." bind = "btn_qty_1_text" style = "bg_button_active" text_color = "text_primary" on_click = "on_select_qty_1" }
-    button = { id = "btn_qty_3" x = 0.661 y = 0.508 w = 0.128 h = 0.088 text = "3x Div." bind = "btn_qty_3_text" style = "bg_button" text_color = "text_primary" on_click = "on_select_qty_3" }
-    button = { id = "btn_qty_5" x = 0.802 y = 0.508 w = 0.128 h = 0.088 text = "5x Div." bind = "btn_qty_5_text" style = "bg_button" text_color = "text_primary" on_click = "on_select_qty_5" }
+    label = { id = "mil_qty_hdr" x = 0.52 y = 0.468 w = 0.41 h = 0.032 text = "CANTIDAD DE BATALLONES A RECLUTAR" size = 12 color = "text_gold" align = "left" }
+    button = { id = "btn_qty_1" x = 0.520 y = 0.508 w = 0.128 h = 0.088 text = "1x Bat." bind = "btn_qty_1_text" style = "bg_button_active" text_color = "text_primary" on_click = "on_select_qty_1" }
+    button = { id = "btn_qty_3" x = 0.661 y = 0.508 w = 0.128 h = 0.088 text = "3x Bat." bind = "btn_qty_3_text" style = "bg_button" text_color = "text_primary" on_click = "on_select_qty_3" }
+    button = { id = "btn_qty_5" x = 0.802 y = 0.508 w = 0.128 h = 0.088 text = "5x Bat." bind = "btn_qty_5_text" style = "bg_button" text_color = "text_primary" on_click = "on_select_qty_5" }
 
     panel = { id = "mil_order_box" x = 0.52 y = 0.614 w = 0.41 h = 0.184 style = "bg_inset" border = "border_bronze" frame = "inset" }
     label = { id = "mil_order_hdr" x = 0.535 y = 0.626 w = 0.38 h = 0.030 text = "RESUMEN DE LA ORDEN" size = 11.5 color = "text_gold" align = "left" }
-    label = { id = "mil_order_body" x = 0.535 y = 0.662 w = 0.38 h = 0.124 text = "1x División de Infantería" bind = "mil_order_summary" size = 11.5 color = "text_primary" align = "left" }
+    label = { id = "mil_order_body" x = 0.535 y = 0.662 w = 0.38 h = 0.124 text = "1x Batallón de Infantería" bind = "mil_order_summary" size = 11.5 color = "text_primary" align = "left" }
 
     panel = { id = "mil_hint_box" x = 0.52 y = 0.814 w = 0.41 h = 0.094 style = "bg_inset" border = "border_subtle" frame = "inset" }
-    label = { id = "mil_hint_lbl" x = 0.534 y = 0.828 w = 0.382 h = 0.068 text = "Elige 1x, 3x o 5x y pulsa CONFIRMAR RECLUTAMIENTO." bind = "mil_hint_text" size = 11 color = "text_secondary" align = "left" }
+    label = { id = "mil_hint_lbl" x = 0.534 y = 0.828 w = 0.382 h = 0.068 text = "Elige 1x, 3x o 5x y pulsa CONFIRMAR para desplegar batallones." bind = "mil_hint_text" size = 11 color = "text_secondary" align = "left" }
 }

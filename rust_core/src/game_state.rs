@@ -5,11 +5,15 @@
 //! - Carga los 4,198 estados reales del planeta (`data/provinces.txt`), sus vecinos
 //!   (`data/adjacency.txt`) y los nombres reales de 235 países (`data/world_countries.txt`).
 //! - Almacena población civil real y PIB estatal/nacional en tiempo real.
+//! - Modela ejércitos en **Batallones** (~800 efectivos por batallón) estacionados en centros
+//!   estratégicos y en marcha en tiempo real sobre el mapa (`MarchOrder`), con reclutamiento
+//!   realista de la IA limitado a centros logísticos/capitales y topes económicos/demográficos.
 //! - Gestiona reloj en tiempo real (Pausa y velocidades x1..x5), liderazgo presidencial,
-//!   estructura preparatoria del Parlamento, alianzas defensivas y paleta GPU 128x64 (8,192 estados).
+//!   alianzas defensivas y paleta GPU 128x64 (8,192 estados).
 
 use std::collections::HashMap;
 
+use crate::heavy_ai;
 use crate::mod_loader::AssetRegistry;
 use crate::parser_txt::{
     block_bool, block_f32, block_get, block_i32, block_str, block_u32, parse_txt,
@@ -29,7 +33,7 @@ pub struct Province {
     pub gdp_md: i64,
     pub base_tax: i32,
     pub manpower: i32,
-    pub divisions: u32,
+    pub battalions: u32,
     pub buildings: u32,
     pub defense_bonus: i32,
     pub neighbors: Vec<u32>,
@@ -126,6 +130,40 @@ pub struct CountryLabel {
 }
 
 #[derive(Debug, Clone)]
+pub struct MarchOrder {
+    pub id: u32,
+    pub owner_iso: String,
+    pub battalions: u32,
+    pub path: Vec<u32>,
+    pub step_idx: usize,
+    pub progress_days: f32,
+    pub days_per_hop: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct BattalionMapMarker {
+    pub prov_id: u32,
+    pub owner_iso: String,
+    pub battalions: u32,
+    pub dir: [f32; 3],
+    /// 0 = neutral, 1 = jugador, 2 = aliado, 3 = en guerra
+    pub relation: u8,
+    pub is_march_origin: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct MarchMapMarker {
+    pub owner_iso: String,
+    pub battalions: u32,
+    pub from_dir: [f32; 3],
+    pub to_dir: [f32; 3],
+    pub cur_dir: [f32; 3],
+    pub progress: f32,
+    /// 0 = neutral, 1 = jugador, 2 = aliado, 3 = en guerra
+    pub relation: u8,
+}
+
+#[derive(Debug, Clone)]
 pub struct WorldState {
     pub provinces: Vec<Province>,
     pub prov_index_by_id: HashMap<u32, usize>,
@@ -139,8 +177,32 @@ pub struct WorldState {
     pub speed: u8,
     pub random_mode: bool,
     pub selected_prov_id: Option<u32>,
+    pub march_origin_prov_id: Option<u32>,
+    pub march_orders: Vec<MarchOrder>,
+    pub next_march_id: u32,
+    pub last_military_notice: String,
     pub map_mode: u8,
     pub palette_dirty: bool,
+}
+
+pub fn lon_lat_to_dir(lon_deg: f32, lat_deg: f32) -> [f32; 3] {
+    let phi = lon_deg.to_radians();
+    let theta = lat_deg.to_radians();
+    [
+        theta.cos() * phi.cos(),
+        theta.sin(),
+        -theta.cos() * phi.sin(),
+    ]
+}
+
+fn hop_days_for_terrain(terrain: &str) -> f32 {
+    match terrain {
+        "andes" => 4.5,
+        "montana" => 3.5,
+        "selva" => 3.5,
+        "desierto" => 2.5,
+        _ => 2.0,
+    }
 }
 
 impl WorldState {
@@ -223,11 +285,11 @@ impl WorldState {
                 id.clone(),
                 UnitDef {
                     id,
-                    name: block_str(blk, "name").unwrap_or("Unidad").to_string(),
-                    cost_gold: block_i32(blk, "cost_gold", 150),
-                    cost_manpower: block_i32(blk, "cost_manpower", 400),
-                    attack: block_i32(blk, "attack", 10),
-                    defense: block_i32(blk, "defense", 12),
+                    name: block_str(blk, "name").unwrap_or("Batallón").to_string(),
+                    cost_gold: block_i32(blk, "cost_gold", 140),
+                    cost_manpower: block_i32(blk, "cost_manpower", 450),
+                    attack: block_i32(blk, "attack", 12),
+                    defense: block_i32(blk, "defense", 15),
                     speed: block_i32(blk, "speed", 2),
                     andes_bonus: block_f32(blk, "andes_bonus", 1.0),
                 },
@@ -325,7 +387,7 @@ impl WorldState {
                 gdp_md: gdp,
                 base_tax: block_i32(blk, "base_tax", 4),
                 manpower: block_i32(blk, "manpower", 250),
-                divisions: 1,
+                battalions: 0,
                 buildings: 0,
                 defense_bonus: 0,
                 neighbors: Vec::new(),
@@ -352,17 +414,9 @@ impl WorldState {
             }
         }
 
-        for nation in nations.values() {
-            if let Some(cap_id) = nation.capital_prov_id {
-                if let Some(&idx) = prov_index_by_id.get(&cap_id) {
-                    provinces[idx].divisions = 3;
-                }
-            }
-        }
-
         let default_sel = nations.get("BRA").and_then(|n| n.capital_prov_id);
 
-        Ok(Self {
+        let mut world = Self {
             provinces,
             prov_index_by_id,
             nations,
@@ -375,9 +429,41 @@ impl WorldState {
             speed: 1,
             random_mode: false,
             selected_prov_id: default_sel,
+            march_origin_prov_id: None,
+            march_orders: Vec::new(),
+            next_march_id: 1,
+            last_military_notice: "Toca un estado con batallones para mover tropas.".to_string(),
             map_mode: 0,
             palette_dirty: true,
-        })
+        };
+
+        world.seed_initial_battalions();
+        Ok(world)
+    }
+
+    /// Despliegue realista inicial: únicamente la capital y 1-2 centros urbanos estratégicos
+    /// (nunca todas las provincias rurales del país) comienzan con batallones estacionados.
+    fn seed_initial_battalions(&mut self) {
+        let isos: Vec<String> = self.nations.keys().cloned().collect();
+        for iso in isos {
+            let pcount = self.nation_province_count(&iso);
+            if pcount == 0 {
+                continue;
+            }
+            let hubs = self.compute_recruitment_hubs(&iso);
+            let cap_bats = if pcount >= 50 {
+                4
+            } else if pcount >= 15 {
+                3
+            } else {
+                2
+            };
+            for (rank, hub_id) in hubs.into_iter().enumerate() {
+                if let Some(p) = self.province_by_id_mut(hub_id) {
+                    p.battalions = if rank == 0 { cap_bats } else { 2 };
+                }
+            }
+        }
     }
 
     pub fn start_campaign(&mut self, iso: &str, random_mode: bool) {
@@ -389,6 +475,9 @@ impl WorldState {
             self.speed = 1;
             self.random_mode = random_mode;
             self.selected_prov_id = self.nations.get(iso).and_then(|n| n.capital_prov_id);
+            self.march_origin_prov_id = None;
+            self.march_orders.clear();
+            self.last_military_notice = "Selecciona un estado propio para mover batallones.".to_string();
             self.palette_dirty = true;
         }
     }
@@ -406,12 +495,25 @@ impl WorldState {
         self.provinces.iter().filter(|p| p.owner_iso == iso).count()
     }
 
-    pub fn nation_divisions(&self, iso: &str) -> u32 {
-        self.provinces
+    pub fn nation_battalions(&self, iso: &str) -> u32 {
+        let garrisoned: u32 = self
+            .provinces
             .iter()
             .filter(|p| p.owner_iso == iso)
-            .map(|p| p.divisions)
-            .sum()
+            .map(|p| p.battalions)
+            .sum();
+        let marching: u32 = self
+            .march_orders
+            .iter()
+            .filter(|m| m.owner_iso == iso)
+            .map(|m| m.battalions)
+            .sum();
+        garrisoned + marching
+    }
+
+    /// Alias mantenido por compatibilidad con módulos previos.
+    pub fn nation_divisions(&self, iso: &str) -> u32 {
+        self.nation_battalions(iso)
     }
 
     pub fn nation_population(&self, iso: &str) -> i64 {
@@ -449,13 +551,12 @@ impl WorldState {
             _ => 1.0,
         };
         let mut tax_sum = 0i32;
-        let mut divs = 0i32;
         for p in &self.provinces {
             if p.owner_iso == iso {
                 tax_sum += p.base_tax;
-                divs += p.divisions as i32;
             }
         }
+        let bats = self.nation_battalions(iso) as i32;
         let gdp_factor = ((self.nation_gdp_md(iso) as f64).sqrt() * 0.14).round() as i32;
         let trade_bonus: i32 = self
             .nations
@@ -463,8 +564,144 @@ impl WorldState {
             .map(|n| n.relations.values().filter(|r| r.trade && !r.at_war).count() as i32 * 18)
             .unwrap_or(0);
         let gross = ((tax_sum as f32) * 2.2 * tax_mult).round() as i32 + gdp_factor + trade_bonus;
-        let upkeep = divs * 2;
+        let upkeep = bats * 4;
         (gross, upkeep, gross - upkeep)
+    }
+
+    /// Calcula los centros reales de reclutamiento de una nación:
+    /// siempre la capital y, solo en países medianos/grandes, 1 o 2 centros urbanos/industriales
+    /// destacados. Nunca permite que la IA reclute tropas dispersas por provincias rurales.
+    pub fn compute_recruitment_hubs(&self, iso: &str) -> Vec<u32> {
+        let mut hubs = Vec::new();
+        let cap_id = self
+            .nations
+            .get(iso)
+            .and_then(|n| n.capital_prov_id)
+            .filter(|&cid| {
+                self.province_by_id(cid)
+                    .map(|p| p.owner_iso == iso)
+                    .unwrap_or(false)
+            });
+
+        let mut owned: Vec<&Province> = self
+            .provinces
+            .iter()
+            .filter(|p| p.owner_iso == iso)
+            .collect();
+        if owned.is_empty() {
+            return hubs;
+        }
+
+        if let Some(cid) = cap_id {
+            hubs.push(cid);
+        } else {
+            // Si perdió la capital, usar la provincia más poblada/rica restante
+            owned.sort_by_key(|p| std::cmp::Reverse(p.gdp_md + p.population / 500));
+            hubs.push(owned[0].id);
+        }
+
+        let extra_slots = if owned.len() >= 26 {
+            2
+        } else if owned.len() >= 8 {
+            1
+        } else {
+            0
+        };
+        if extra_slots == 0 {
+            return hubs;
+        }
+
+        let primary_id = hubs[0];
+        let mut secondary: Vec<(u32, i64)> = owned
+            .into_iter()
+            .filter(|p| p.id != primary_id)
+            .map(|p| {
+                let score = (p.gdp_md / 60)
+                    + (p.population / 35_000)
+                    + (p.buildings as i64) * 140
+                    + (p.base_tax as i64) * 16;
+                (p.id, score)
+            })
+            .collect();
+        secondary.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+        for (pid, _) in secondary.into_iter().take(extra_slots) {
+            hubs.push(pid);
+        }
+        hubs
+    }
+
+    /// Tope realista de batallones según población real, tamaño territorial y estado de guerra.
+    pub fn realistic_battalion_cap(&self, iso: &str) -> u32 {
+        let prov_count = self.nation_province_count(iso) as u32;
+        if prov_count == 0 {
+            return 0;
+        }
+        let pop_m = (self.nation_population(iso) as f64 / 1_000_000.0).max(0.25);
+        let at_war = self
+            .nations
+            .get(iso)
+            .map(|n| n.relations.values().any(|r| r.at_war))
+            .unwrap_or(false);
+        let base_cap = ((pop_m.sqrt() * 2.2) as u32)
+            .clamp(2, 24)
+            .min(prov_count.saturating_mul(2).max(2));
+        if at_war {
+            ((base_cap as f32) * 1.6).round() as u32
+        } else {
+            base_cap
+        }
+    }
+
+    /// Reclutamiento realista de IA: solo en sus centros estratégicos (capital + 0..2 ciudades clave),
+    /// respetando tope poblacional, reservas del tesoro y proporción sostenible de mantenimiento.
+    pub fn ai_recruit_realistic(&mut self, iso: &str, unit_id: &str) -> bool {
+        let Some(unit) = self.units.get(unit_id).cloned() else {
+            return false;
+        };
+        let cap = self.realistic_battalion_cap(iso);
+        let current = self.nation_battalions(iso);
+        if current >= cap {
+            return false;
+        }
+        let at_war = self
+            .nations
+            .get(iso)
+            .map(|n| n.relations.values().any(|r| r.at_war))
+            .unwrap_or(false);
+
+        let (gross, upkeep, _) = self.compute_nation_economy(iso);
+        let next_upkeep = upkeep + 4;
+        if !at_war && next_upkeep * 100 > gross.max(1) * 58 {
+            return false;
+        }
+
+        let min_reserve = if at_war { 60 } else { 180 };
+        let has_budget = self
+            .nations
+            .get(iso)
+            .map(|n| n.treasury >= unit.cost_gold + min_reserve && n.manpower >= unit.cost_manpower)
+            .unwrap_or(false);
+        if !has_budget {
+            return false;
+        }
+
+        let hubs = self.compute_recruitment_hubs(iso);
+        let max_per_hub = if at_war { 9 } else { 6 };
+        let best_hub = hubs
+            .into_iter()
+            .filter_map(|pid| {
+                self.province_by_id(pid)
+                    .filter(|p| p.owner_iso == iso && p.battalions < max_per_hub)
+                    .map(|p| (pid, p.battalions))
+            })
+            .min_by_key(|&(_, bats)| bats)
+            .map(|(pid, _)| pid);
+
+        let Some(hub_id) = best_hub else {
+            return false;
+        };
+        self.recruit_in_province(iso, hub_id, unit_id)
     }
 
     pub fn date_label(&self) -> String {
@@ -479,9 +716,12 @@ impl WorldState {
         format!("{} {} {}", day_of_month, months[m_idx], year)
     }
 
-    /// Avanza 1 día en tiempo real. Devuelve `true` cuando inicia un nuevo mes (cada 30 días).
+    /// Avanza 1 día en tiempo real: progresa marchas de batallones en el mapa y,
+    /// cada 30 días, ejecuta economía y crecimiento mensual. Devuelve `true` si inicia mes.
     pub fn step_day(&mut self) -> bool {
         self.sim_day += 1;
+        self.advance_march_orders_one_day();
+
         let new_month = (self.sim_day - 1).is_multiple_of(30);
         if !new_month {
             return false;
@@ -516,6 +756,176 @@ impl WorldState {
         true
     }
 
+    fn advance_march_orders_one_day(&mut self) {
+        if self.march_orders.is_empty() {
+            return;
+        }
+        let orders = std::mem::take(&mut self.march_orders);
+        let mut remaining = Vec::with_capacity(orders.len());
+
+        for mut order in orders {
+            if order.battalions == 0 || order.step_idx + 1 >= order.path.len() {
+                continue;
+            }
+            order.progress_days += 1.0;
+            let mut finished = false;
+
+            while order.progress_days >= order.days_per_hop && order.step_idx + 1 < order.path.len() {
+                order.progress_days -= order.days_per_hop;
+                order.step_idx += 1;
+                let cur_id = order.path[order.step_idx];
+                let is_final = order.step_idx + 1 >= order.path.len();
+
+                let Some(cur_prov) = self.province_by_id(cur_id).cloned() else {
+                    finished = true;
+                    break;
+                };
+
+                if cur_prov.owner_iso == order.owner_iso {
+                    if is_final {
+                        if let Some(pm) = self.province_by_id_mut(cur_id) {
+                            pm.battalions += order.battalions;
+                        }
+                        if order.owner_iso == self.player_iso {
+                            self.last_military_notice = format!(
+                                "{} batallón(es) llegaron a {}.",
+                                order.battalions, cur_prov.name
+                            );
+                        }
+                        finished = true;
+                        break;
+                    } else if let Some(next_p) = self.province_by_id(order.path[order.step_idx + 1]) {
+                        order.days_per_hop = hop_days_for_terrain(&next_p.terrain);
+                    }
+                } else {
+                    // Paso por territorio extranjero/hostil
+                    let allied = self.are_allied(&order.owner_iso, &cur_prov.owner_iso);
+                    if allied {
+                        if is_final {
+                            // No estacionar permanentemente sobre un aliado: detener en la anterior si existe
+                            if let Some(prev_id) = order.step_idx.checked_sub(1).and_then(|i| order.path.get(i).copied()) {
+                                if let Some(pm) = self.province_by_id_mut(prev_id) {
+                                    if pm.owner_iso == order.owner_iso {
+                                        pm.battalions += order.battalions;
+                                    }
+                                }
+                            }
+                            finished = true;
+                            break;
+                        }
+                        if let Some(next_p) = self.province_by_id(order.path[order.step_idx + 1]) {
+                            order.days_per_hop = hop_days_for_terrain(&next_p.terrain);
+                        }
+                        continue;
+                    }
+
+                    self.set_war_state(&order.owner_iso, &cur_prov.owner_iso, true);
+                    let survived = self.resolve_battalion_entry(&order.owner_iso, cur_id, order.battalions);
+                    if survived == 0 {
+                        if order.owner_iso == self.player_iso {
+                            self.last_military_notice = format!(
+                                "Asalto rechazado en {}.",
+                                cur_prov.name
+                            );
+                        }
+                        order.battalions = 0;
+                        finished = true;
+                        break;
+                    }
+                    order.battalions = survived;
+                    if is_final {
+                        if let Some(pm) = self.province_by_id_mut(cur_id) {
+                            pm.battalions += order.battalions;
+                        }
+                        if order.owner_iso == self.player_iso {
+                            self.last_military_notice = format!(
+                                "¡{} capturada con {} batallón(es)!",
+                                cur_prov.name, order.battalions
+                            );
+                        }
+                        finished = true;
+                        break;
+                    } else if let Some(next_p) = self.province_by_id(order.path[order.step_idx + 1]) {
+                        order.days_per_hop = hop_days_for_terrain(&next_p.terrain);
+                    }
+                }
+            }
+
+            if !finished && order.battalions > 0 && order.step_idx + 1 < order.path.len() {
+                remaining.push(order);
+            }
+        }
+
+        self.march_orders = remaining;
+    }
+
+    pub fn are_allied(&self, a: &str, b: &str) -> bool {
+        self.nations
+            .get(a)
+            .and_then(|n| n.relations.get(b))
+            .map(|r| r.allied && !r.at_war)
+            .unwrap_or(false)
+    }
+
+    pub fn is_at_war_with(&self, a: &str, b: &str) -> bool {
+        self.nations
+            .get(a)
+            .and_then(|n| n.relations.get(b))
+            .map(|r| r.at_war)
+            .unwrap_or(false)
+    }
+
+    /// Resuelve la entrada de `sent` batallones de `attacker_iso` en `dst_id`.
+    /// Devuelve cuántos batallones atacantes sobreviven (0 si la defensa resiste).
+    fn resolve_battalion_entry(&mut self, attacker_iso: &str, dst_id: u32, sent: u32) -> u32 {
+        let Some(dst) = self.province_by_id(dst_id).cloned() else {
+            return 0;
+        };
+        if dst.battalions == 0 {
+            if let Some(d) = self.province_by_id_mut(dst_id) {
+                d.owner_iso = attacker_iso.to_string();
+            }
+            self.palette_dirty = true;
+            return sent;
+        }
+
+        let terrain_def_mult = match dst.terrain.as_str() {
+            "andes" => 1.45,
+            "montana" => 1.30,
+            "selva" => 1.25,
+            _ => 1.0,
+        };
+        let atk_trait = if self
+            .nations
+            .get(attacker_iso)
+            .map(|n| n.trait_id == "marshal")
+            .unwrap_or(false)
+        {
+            1.15
+        } else {
+            1.0
+        };
+        let def_power = ((dst.battalions as f32) * 1.15 + (dst.defense_bonus as f32) * 0.25)
+            * terrain_def_mult;
+        let atk_power = (sent as f32) * atk_trait;
+
+        if atk_power > def_power {
+            let survivors = ((atk_power - def_power * 0.6).ceil() as u32).clamp(1, sent);
+            if let Some(d) = self.province_by_id_mut(dst_id) {
+                d.owner_iso = attacker_iso.to_string();
+                d.battalions = 0;
+            }
+            self.palette_dirty = true;
+            survivors
+        } else {
+            let def_left = ((def_power - atk_power * 0.5).ceil() as u32).clamp(1, dst.battalions);
+            if let Some(d) = self.province_by_id_mut(dst_id) {
+                d.battalions = def_left;
+            }
+            0
+        }
+    }
+
     pub fn recruit_in_province(&mut self, iso: &str, prov_id: u32, unit_id: &str) -> bool {
         let Some(unit) = self.units.get(unit_id).cloned() else {
             return false;
@@ -532,7 +942,7 @@ impl WorldState {
         nation.treasury -= unit.cost_gold;
         nation.manpower -= unit.cost_manpower;
         if let Some(p_mut) = self.province_by_id_mut(prov_id) {
-            p_mut.divisions += 1;
+            p_mut.battalions += 1;
         }
         true
     }
@@ -657,6 +1067,73 @@ impl WorldState {
         }
     }
 
+    /// Despacha un movimiento real de batallones (`MarchOrder`) desde `src_id` hacia `dst_id`
+    /// usando pathfinding A* esférico.
+    pub fn dispatch_march(
+        &mut self,
+        iso: &str,
+        src_id: u32,
+        dst_id: u32,
+        count: Option<u32>,
+    ) -> Result<u32, String> {
+        if src_id == dst_id {
+            return Err("El destino coincide con el origen.".to_string());
+        }
+        let Some(src) = self.province_by_id(src_id).cloned() else {
+            return Err("Provincia de origen inexistente.".to_string());
+        };
+        let Some(dst) = self.province_by_id(dst_id).cloned() else {
+            return Err("Provincia de destino inexistente.".to_string());
+        };
+        if src.owner_iso != iso {
+            return Err("La provincia de origen no te pertenece.".to_string());
+        }
+        if src.battalions == 0 {
+            return Err("No hay batallones en la provincia de origen.".to_string());
+        }
+
+        let sent = count.unwrap_or(src.battalions).clamp(1, src.battalions);
+        let path = heavy_ai::astar_shortest_path(self, src_id, dst_id, iso)
+            .ok_or_else(|| "Sin ruta terrestre/estratégica al destino.".to_string())?;
+        if path.len() < 2 {
+            return Err("Ruta demasiado corta.".to_string());
+        }
+
+        if dst.owner_iso != iso && !self.are_allied(iso, &dst.owner_iso) {
+            self.set_war_state(iso, &dst.owner_iso, true);
+        }
+
+        let next_terrain = self
+            .province_by_id(path[1])
+            .map(|p| p.terrain.as_str())
+            .unwrap_or("llanura");
+        let days_per_hop = hop_days_for_terrain(next_terrain);
+
+        if let Some(s_mut) = self.province_by_id_mut(src_id) {
+            s_mut.battalions -= sent;
+        }
+
+        let order_id = self.next_march_id;
+        self.next_march_id += 1;
+        self.march_orders.push(MarchOrder {
+            id: order_id,
+            owner_iso: iso.to_string(),
+            battalions: sent,
+            path,
+            step_idx: 0,
+            progress_days: 0.0,
+            days_per_hop,
+        });
+
+        if iso == self.player_iso {
+            self.last_military_notice = format!(
+                "{} batallón(es) en marcha hacia {}.",
+                sent, dst.name
+            );
+        }
+        Ok(sent)
+    }
+
     pub fn player_march_to_selected(&mut self) -> bool {
         let Some(target_id) = self.selected_prov_id else {
             return false;
@@ -666,34 +1143,52 @@ impl WorldState {
         };
         let player = self.player_iso.clone();
 
-        let mut best_src: Option<(u32, u32)> = None;
+        // 1) Si el jugador marcó un origen explícito, marchar desde allí
+        if let Some(origin_id) = self.march_origin_prov_id.take() {
+            if origin_id != target_id {
+                if self.dispatch_march(&player, origin_id, target_id, None).is_ok() {
+                    return true;
+                }
+            }
+        }
+
+        // 2) Buscar primero una provincia vecina con batallones (priorizando reservas > 1)
+        let mut best_neighbor: Option<(u32, u32)> = None;
         for &n_id in &target.neighbors {
             if let Some(np) = self.province_by_id(n_id) {
-                if np.owner_iso == player && np.divisions > 1 {
-                    if best_src.map(|(_, d)| np.divisions > d).unwrap_or(true) {
-                        best_src = Some((n_id, np.divisions));
+                if np.owner_iso == player && np.battalions > 0 {
+                    if best_neighbor.map(|(_, d)| np.battalions > d).unwrap_or(true) {
+                        best_neighbor = Some((n_id, np.battalions));
                     }
                 }
             }
         }
-        let Some((src_id, src_divs)) = best_src else {
-            return false;
-        };
-
-        let send_divs = (src_divs - 1).max(1);
-        if target.owner_iso == player {
-            if let Some(s) = self.province_by_id_mut(src_id) {
-                s.divisions -= send_divs;
-            }
-            if let Some(t) = self.province_by_id_mut(target_id) {
-                t.divisions += send_divs;
-            }
-            return true;
+        if let Some((src_id, src_bats)) = best_neighbor {
+            let send = if src_bats > 1 { src_bats - 1 } else { 1 };
+            return self.dispatch_march(&player, src_id, target_id, Some(send)).is_ok();
         }
 
-        let enemy_iso = target.owner_iso.clone();
-        self.set_war_state(&player, &enemy_iso, true);
-        self.resolve_province_attack(src_id, target_id, send_divs)
+        // 3) Si no hay vecino inmediato, buscar el batallón propio más cercano por A*
+        let t_dir = lon_lat_to_dir(target.lon, target.lat);
+        let mut candidates: Vec<(u32, u32, f32)> = self
+            .provinces
+            .iter()
+            .filter(|p| p.owner_iso == player && p.id != target_id && p.battalions > 0)
+            .map(|p| {
+                let d = lon_lat_to_dir(p.lon, p.lat);
+                let dot = d[0] * t_dir[0] + d[1] * t_dir[1] + d[2] * t_dir[2];
+                (p.id, p.battalions, dot)
+            })
+            .collect();
+        candidates.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
+
+        for (src_id, src_bats, _) in candidates.into_iter().take(6) {
+            let send = if src_bats > 1 { src_bats - 1 } else { 1 };
+            if self.dispatch_march(&player, src_id, target_id, Some(send)).is_ok() {
+                return true;
+            }
+        }
+        false
     }
 
     pub fn resolve_province_attack(&mut self, src_id: u32, dst_id: u32, sent: u32) -> bool {
@@ -703,47 +1198,115 @@ impl WorldState {
         let Some(src) = self.province_by_id(src_id).cloned() else {
             return false;
         };
-        if sent == 0 || src.divisions <= sent {
+        if sent == 0 || src.battalions < sent {
             return false;
         }
-        let terrain_def_mult = match dst.terrain.as_str() {
-            "andes" => 1.45,
-            "montana" => 1.30,
-            "selva" => 1.25,
-            _ => 1.0,
-        };
-        let atk_trait = if self
-            .nations
-            .get(&src.owner_iso)
-            .map(|n| n.trait_id == "marshal")
-            .unwrap_or(false)
-        {
-            1.15
-        } else {
-            1.0
-        };
-        let def_power = ((dst.divisions as f32) * 1.15 + (dst.defense_bonus as f32) * 0.25) * terrain_def_mult;
-        let atk_power = (sent as f32) * atk_trait;
-
         if let Some(s) = self.province_by_id_mut(src_id) {
-            s.divisions -= sent;
+            s.battalions -= sent;
         }
-
-        if atk_power > def_power {
-            let survivors = ((atk_power - def_power * 0.6).ceil() as u32).max(1);
+        let survived = self.resolve_battalion_entry(&src.owner_iso, dst_id, sent);
+        if survived > 0 {
             if let Some(d) = self.province_by_id_mut(dst_id) {
-                d.owner_iso = src.owner_iso;
-                d.divisions = survivors;
+                d.battalions = survived;
             }
-            self.palette_dirty = true;
+            if dst.owner_iso != src.owner_iso {
+                self.palette_dirty = true;
+            }
             true
         } else {
-            let def_left = ((def_power - atk_power * 0.5).ceil() as u32).max(1);
-            if let Some(d) = self.province_by_id_mut(dst_id) {
-                d.divisions = def_left;
-            }
             false
         }
+    }
+
+    fn relation_code(&self, iso: &str) -> u8 {
+        if iso == self.player_iso {
+            return 1;
+        }
+        if let Some(rel) = self
+            .nations
+            .get(&self.player_iso)
+            .and_then(|n| n.relations.get(iso))
+        {
+            if rel.at_war {
+                return 3;
+            }
+            if rel.allied {
+                return 2;
+            }
+        }
+        0
+    }
+
+    /// Recolecta marcadores de batallones estacionados y columnas en marcha para dibujar en el globo 3D.
+    pub fn collect_map_markers(&self, day_frac: f32) -> (Vec<BattalionMapMarker>, Vec<MarchMapMarker>) {
+        let mut garrisons = Vec::with_capacity(512);
+        for p in &self.provinces {
+            if p.battalions == 0 {
+                continue;
+            }
+            garrisons.push(BattalionMapMarker {
+                prov_id: p.id,
+                owner_iso: p.owner_iso.clone(),
+                battalions: p.battalions,
+                dir: lon_lat_to_dir(p.lon, p.lat),
+                relation: self.relation_code(&p.owner_iso),
+                is_march_origin: self.march_origin_prov_id == Some(p.id),
+            });
+        }
+        // Priorizar jugador, guerras, aliados y pilas más grandes
+        garrisons.sort_by(|a, b| {
+            let rank = |m: &BattalionMapMarker| -> u8 {
+                if m.is_march_origin {
+                    4
+                } else if m.relation == 1 {
+                    3
+                } else if m.relation == 3 {
+                    2
+                } else if m.relation == 2 {
+                    1
+                } else {
+                    0
+                }
+            };
+            rank(b)
+                .cmp(&rank(a))
+                .then_with(|| b.battalions.cmp(&a.battalions))
+        });
+
+        let mut marches = Vec::with_capacity(self.march_orders.len());
+        for order in &self.march_orders {
+            if order.step_idx + 1 >= order.path.len() || order.battalions == 0 {
+                continue;
+            }
+            let Some(p_from) = self.province_by_id(order.path[order.step_idx]) else {
+                continue;
+            };
+            let Some(p_to) = self.province_by_id(order.path[order.step_idx + 1]) else {
+                continue;
+            };
+            let d_from = lon_lat_to_dir(p_from.lon, p_from.lat);
+            let d_to = lon_lat_to_dir(p_to.lon, p_to.lat);
+            let prog = ((order.progress_days + day_frac) / order.days_per_hop.max(0.5)).clamp(0.0, 1.0);
+            let raw = [
+                d_from[0] * (1.0 - prog) + d_to[0] * prog,
+                d_from[1] * (1.0 - prog) + d_to[1] * prog,
+                d_from[2] * (1.0 - prog) + d_to[2] * prog,
+            ];
+            let len = (raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2])
+                .sqrt()
+                .max(1e-6);
+            let cur_dir = [raw[0] / len, raw[1] / len, raw[2] / len];
+            marches.push(MarchMapMarker {
+                owner_iso: order.owner_iso.clone(),
+                battalions: order.battalions,
+                from_dir: d_from,
+                to_dir: d_to,
+                cur_dir,
+                progress: prog,
+                relation: self.relation_code(&order.owner_iso),
+            });
+        }
+        (garrisons, marches)
     }
 
     /// Genera una textura RGBA8 128x64 (8,192 estados) para `texelFetch` en OpenGL ES 3.0.
@@ -820,14 +1383,10 @@ impl WorldState {
     pub fn compute_country_labels(&self) -> Vec<CountryLabel> {
         let mut by_iso: HashMap<&str, Vec<[f32; 3]>> = HashMap::new();
         for p in &self.provinces {
-            let phi = p.lon.to_radians();
-            let theta = p.lat.to_radians();
-            let dir = [
-                theta.cos() * phi.cos(),
-                theta.sin(),
-                -theta.cos() * phi.sin(),
-            ];
-            by_iso.entry(p.owner_iso.as_str()).or_default().push(dir);
+            by_iso
+                .entry(p.owner_iso.as_str())
+                .or_default()
+                .push(lon_lat_to_dir(p.lon, p.lat));
         }
 
         let cos_22 = 22.0_f32.to_radians().cos();
@@ -953,12 +1512,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn computes_valid_metropolitan_country_labels() {
+    fn computes_valid_metropolitan_country_labels_and_realistic_hubs() {
         let assets_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../android/app/src/main/assets");
         let mut reg = AssetRegistry::new();
         reg.load_base_from_dir(assets_dir).unwrap();
-        let world = WorldState::load_from_assets(&reg).unwrap();
+        let mut world = WorldState::load_from_assets(&reg).unwrap();
         let labels = world.compute_country_labels();
 
         assert!(labels.len() > 150, "Debe generar etiquetas para los países del mapa");
@@ -969,5 +1528,31 @@ mod tests {
             + bra.anchor_dir[2].powi(2))
         .sqrt();
         assert!((norm - 1.0).abs() < 1e-3, "anchor_dir debe ser unitario");
+
+        // Verificar que la IA solo recluta en sus centros estratégicos (<= 3 hubs) y no por todo el país
+        let hubs = world.compute_recruitment_hubs("BRA");
+        assert!(!hubs.is_empty() && hubs.len() <= 3, "Brasil debe reclutar solo en su capital y hasta 2 hubs urbanos");
+        let rural_provs_with_troops = world
+            .provinces
+            .iter()
+            .filter(|p| p.owner_iso == "BRA" && p.battalions > 0 && !hubs.contains(&p.id))
+            .count();
+        assert_eq!(rural_provs_with_troops, 0, "Provincias rurales no deben iniciar llenas de batallones");
+
+        let cap_id = hubs[0];
+        let other_id = world
+            .provinces
+            .iter()
+            .find(|p| p.owner_iso == "BRA" && p.id != cap_id)
+            .unwrap()
+            .id;
+        let sent = world.dispatch_march("BRA", cap_id, other_id, Some(1)).unwrap();
+        assert_eq!(sent, 1);
+        assert_eq!(world.march_orders.len(), 1);
+        for _ in 0..45 {
+            world.step_day();
+        }
+        assert!(world.march_orders.is_empty(), "El batallón debe completar su marcha por el mapa");
+        assert!(world.province_by_id(other_id).unwrap().battalions >= 1);
     }
 }

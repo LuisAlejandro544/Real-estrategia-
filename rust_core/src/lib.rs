@@ -3,7 +3,9 @@
 //! Propósito y lógica:
 //! Punto de entrada principal del motor Rust (`estrategia_core`).
 //! Gestiona el bucle de simulación en Tiempo Real (Pausa + velocidades x1..x5),
-//! la carga de los 4,198 estados desde el `.glb` y los archivos `.txt`/`.lua`,
+//! la carga asíncrona de los 4,198 estados desde el `.glb`, texturas WebP sin pérdida
+//! (`icons/infantry_helmet.webp`, `icons/flags_atlas.webp`) y archivos `.txt`/`.lua`,
+//! sincroniza marcadores de batallones/marchas y calidad gráfica al renderizador GLES 3.0,
 //! y expone los endpoints JNI hacia Android.
 
 pub mod game_state;
@@ -22,7 +24,7 @@ use std::time::Instant;
 use glow::Context as GlowContext;
 
 use crate::game_state::{CountryLabel, WorldState};
-use crate::lua_bridge::{CameraTarget, LuaHost, RenderSettings, SharedEngineState};
+use crate::lua_bridge::{CameraTarget, GraphicsQuality, LuaHost, RenderSettings, SharedEngineState};
 use crate::map_glb::{load_world_glb, LoadedWorldGlb};
 use crate::mod_loader::AssetRegistry;
 use crate::renderer_gles3::Gles3Renderer;
@@ -30,10 +32,10 @@ use crate::ui_layout::UiLayoutState;
 use crate::ui_lua::UiLuaRenderer;
 
 const LOADING_TIPS: &[&str] = &[
-    "Toca cualquier estado en el mapa para consultar su economía, población y guarnición.",
-    "La Cordillera de los Andes y las selvas otorgan ventaja defensiva frente a invasiones.",
-    "Al alejar la cámara verás los nombres de los países; al acercarte aparecerán los estados.",
-    "Usa los modos de mapa inferiores para analizar Relieve, Alianzas y riqueza nacional.",
+    "Toca cualquier estado en el mapa para consultar su economía, población y batallones.",
+    "La Cordillera de los Andes y las selvas otorgan ventaja defensiva y ralentizan las marchas.",
+    "Puedes seleccionar un estado con batallones y tocar el destino en el mapa para moverlos.",
+    "Ajusta la calidad gráfica de Patata a Max y prueba el Filtro Cinemático HDR en Ajustes.",
     "Administra tus impuestos y construye fábricas para sostener ejércitos más grandes.",
 ];
 
@@ -43,6 +45,9 @@ struct ReadyBootPayload {
     ui: UiLayoutState,
     glb: LoadedWorldGlb,
     country_labels: Vec<CountryLabel>,
+    helmet_webp: Option<Vec<u8>>,
+    flags_webp: Option<Vec<u8>>,
+    flags_uv_txt: Option<String>,
 }
 
 struct BootProgress {
@@ -123,7 +128,7 @@ impl EngineApp {
                 }
             };
 
-            update(0.42, "Desplegando 4,198 estados y 235 naciones...");
+            update(0.42, "Desplegando 4,198 estados y 235 banderas...");
             let world = match WorldState::load_from_assets(&worker_assets) {
                 Ok(w) => w,
                 Err(e) => {
@@ -134,6 +139,9 @@ impl EngineApp {
                 }
             };
             let country_labels = world.compute_country_labels();
+            let helmet_webp = worker_assets.read_bytes("icons/infantry_helmet.webp").ok();
+            let flags_webp = worker_assets.read_bytes("icons/flags_atlas.webp").ok();
+            let flags_uv_txt = worker_assets.read_text("data/flags_uv.txt").ok();
 
             update(0.70, "Cartografiando continentes y fronteras...");
             let glb_bytes = match worker_assets.read_bytes("models/world_map.glb") {
@@ -165,6 +173,9 @@ impl EngineApp {
                     ui,
                     glb,
                     country_labels,
+                    helmet_webp,
+                    flags_webp,
+                    flags_uv_txt,
                 }));
             }
         });
@@ -280,6 +291,16 @@ impl EngineApp {
         }
     }
 
+    fn secs_per_day_for_speed(speed: u8) -> f32 {
+        match speed {
+            1 => 1.0,
+            2 => 0.5,
+            3 => 0.25,
+            4 => 0.12,
+            _ => 0.05,
+        }
+    }
+
     fn step_realtime_clock(&mut self) {
         let (Some(shared), Some(lua)) = (&self.shared, &self.lua) else {
             return;
@@ -298,14 +319,7 @@ impl EngineApp {
             return;
         }
 
-        let secs_per_day = match speed {
-            1 => 1.0,
-            2 => 0.5,
-            3 => 0.25,
-            4 => 0.12,
-            _ => 0.05,
-        };
-
+        let secs_per_day = Self::secs_per_day_for_speed(speed);
         self.day_accum_secs += dt;
         let mut advanced_days = false;
         let mut triggered_month = false;
@@ -359,7 +373,14 @@ impl EngineApp {
                         self.boot_error = Some(e);
                         return false;
                     }
-                    unsafe { self.renderer.warmup_font() };
+                    unsafe {
+                        self.renderer.upload_webp_assets(
+                            payload.helmet_webp.as_deref(),
+                            payload.flags_webp.as_deref(),
+                            payload.flags_uv_txt.as_deref(),
+                        );
+                        self.renderer.warmup_font();
+                    }
                     self.renderer.set_country_labels(payload.country_labels);
 
                     let mut settings = RenderSettings::default();
@@ -423,7 +444,6 @@ impl EngineApp {
             .bound_texts
             .insert("load_progress_bar".into(), format!("{display_prog:.3}"));
 
-        // Mantener un mínimo breve (0.85s) para mostrar la transición limpia al menú principal
         self.gpu_finalized && elapsed >= 0.85
     }
 
@@ -437,27 +457,64 @@ impl EngineApp {
             let show_globe = self.loading_ui.current_shows_globe();
             let ui_cmds = self.ui_lua.render_ui(&self.loading_ui, vw, vh, scale, time_s);
             unsafe {
-                self.renderer.render_frame(show_globe, &ui_cmds, None, false);
+                self.renderer.render_frame(
+                    show_globe,
+                    &ui_cmds,
+                    None,
+                    false,
+                    GraphicsQuality::Medium,
+                    false,
+                    time_s,
+                );
             }
             return;
         }
 
         if let Some((px, py)) = self.pending_tap.take() {
             if let Some(prov_id) = unsafe { self.renderer.pick_province_at(px, py) } {
+                let mut dispatched_march = false;
                 if let Some(shared) = &self.shared {
                     if let Ok(mut g) = shared.lock() {
-                        g.world.selected_prov_id = Some(prov_id);
+                        if let Some(origin_id) = g.world.march_origin_prov_id {
+                            if origin_id != prov_id && g.ui.active_screen == "campaign" {
+                                let player = g.world.player_iso.clone();
+                                if let Err(err_msg) = g.world.dispatch_march(&player, origin_id, prov_id, None) {
+                                    g.world.last_military_notice = err_msg;
+                                }
+                                g.world.march_origin_prov_id = None;
+                                g.world.selected_prov_id = Some(prov_id);
+                                dispatched_march = true;
+                            } else {
+                                g.world.march_origin_prov_id = None;
+                                g.world.selected_prov_id = Some(prov_id);
+                            }
+                        } else {
+                            g.world.selected_prov_id = Some(prov_id);
+                        }
                     }
                 }
                 if let Some(lua) = &self.lua {
-                    lua.call_province_selected(prov_id);
+                    if dispatched_march {
+                        lua.sync_hud();
+                    } else {
+                        lua.call_province_selected(prov_id);
+                    }
                 }
             }
         }
 
         self.step_realtime_clock();
 
-        let (ui_snapshot, selected_id, show_borders, palette_and_labels, reload_ui_lua_src) = {
+        let (
+            ui_snapshot,
+            selected_id,
+            show_borders,
+            quality,
+            cinematic_filter,
+            palette_and_labels,
+            markers,
+            reload_ui_lua_src,
+        ) = {
             let Some(shared) = &self.shared else {
                 return;
             };
@@ -486,11 +543,24 @@ impl EngineApp {
             } else {
                 None
             };
+            let day_frac = if !g.world.is_paused && g.ui.active_screen == "campaign" {
+                (self.day_accum_secs / Self::secs_per_day_for_speed(g.world.speed)).clamp(0.0, 0.99)
+            } else {
+                0.0
+            };
+            let markers = if g.ui.current_shows_globe() {
+                Some(g.world.collect_map_markers(day_frac))
+            } else {
+                None
+            };
             (
                 g.ui.clone(),
                 g.world.selected_prov_id,
                 g.settings.show_borders,
+                g.settings.graphics_quality,
+                g.settings.cinematic_filter,
                 palette_and_labels,
+                markers,
                 reload_ui_lua_src,
             )
         };
@@ -512,12 +582,22 @@ impl EngineApp {
             unsafe { self.renderer.upload_palette(&rgba) };
             self.renderer.set_country_labels(labels);
         }
+        if let Some((garrisons, marches)) = markers {
+            self.renderer.set_map_battalions(garrisons, marches);
+        }
 
         let show_globe = ui_snapshot.current_shows_globe();
         let ui_cmds = self.ui_lua.render_ui(&ui_snapshot, vw, vh, scale, time_s);
         unsafe {
-            self.renderer
-                .render_frame(show_globe, &ui_cmds, selected_id, show_borders);
+            self.renderer.render_frame(
+                show_globe,
+                &ui_cmds,
+                selected_id,
+                show_borders,
+                quality,
+                cinematic_filter,
+                time_s,
+            );
         }
     }
 }
@@ -618,6 +698,9 @@ mod android_jni {
     const PRELOAD_ASSETS: &[&str] = &[
         "models/world_map.glb",
         "fonts/ui_bold.ttf",
+        "icons/infantry_helmet.webp",
+        "icons/flags_atlas.webp",
+        "data/flags_uv.txt",
         "data/provinces.txt",
         "data/adjacency.txt",
         "data/world_countries.txt",

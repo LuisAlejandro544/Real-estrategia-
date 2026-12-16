@@ -1,7 +1,7 @@
 # gui/screen_campaign.txt
 # HUD de campaña en Tiempo Real sobre el globo 3D OpenGL ES 3.0.
-# Incluye barra superior con PIB/Población/Tesoro, reloj x1-x5 + Pausa,
-# modos de mapa (incluyendo PIB) y navegación a Parlamento e Investigación Global.
+# Incluye bandera nacional, barra superior con PIB/Población/Tesoro/Batallones,
+# franja compacta de marchas activas, reloj x1-x5 + Pausa, modos de mapa y navegación.
 
 screen = {
     id = "campaign"
@@ -9,21 +9,27 @@ screen = {
 
     panel = { id = "hud_top_bar" x = 0.015 y = 0.015 w = 0.97 h = 0.125 style = "bg_panel" border = "border_gold" }
 
-    label = { id = "hud_nation"   x = 0.03 y = 0.03 w = 0.14 h = 0.05 text = "Brasil" bind = "hud_nation_name" size = 17 color = "text_gold" align = "left" }
-    label = { id = "hud_treasury" x = 0.175 y = 0.03 w = 0.19 h = 0.045 text = "Tesoro: 1200" bind = "hud_treasury" size = 13 color = "text_primary" align = "left" }
-    label = { id = "hud_gdp_pop"  x = 0.175 y = 0.08 w = 0.24 h = 0.045 text = "PIB | Pob" bind = "hud_gdp_pop" size = 12 color = "text_secondary" align = "left" }
-    label = { id = "hud_manpower" x = 0.39 y = 0.03 w = 0.14 h = 0.045 text = "Reclutas" bind = "hud_manpower" size = 13 color = "text_primary" align = "left" }
-    label = { id = "hud_clock"    x = 0.54 y = 0.025 w = 0.17 h = 0.045 text = "1 Ene 2027 • x1" bind = "hud_clock_date" size = 13 color = "text_gold" align = "left" }
+    flag  = { id = "hud_flag"     x = 0.025 y = 0.030 w = 0.056 h = 0.092 bind = "hud_player_flag" border = "border_gold" }
+    label = { id = "hud_nation"   x = 0.088 y = 0.024 w = 0.135 h = 0.045 text = "Brasil" bind = "hud_nation_name" size = 17 color = "text_gold" align = "left" }
+    label = { id = "hud_treasury" x = 0.228 y = 0.024 w = 0.220 h = 0.042 text = "Tesoro: 1200" bind = "hud_treasury" size = 13 color = "text_primary" align = "left" }
+    label = { id = "hud_gdp_pop"  x = 0.088 y = 0.080 w = 0.255 h = 0.042 text = "PIB | Pob" bind = "hud_gdp_pop" size = 12 color = "text_secondary" align = "left" }
+    label = { id = "hud_manpower" x = 0.352 y = 0.080 w = 0.178 h = 0.042 text = "Reclutas | Bat." bind = "hud_manpower" size = 12 color = "text_primary" align = "left" }
+    label = { id = "hud_clock"    x = 0.540 y = 0.024 w = 0.240 h = 0.042 text = "1 Ene 2027 • x1" bind = "hud_clock_date" size = 13 color = "text_gold" align = "left" }
 
     # Controles de Tiempo Real: Pausa y velocidades x1 a x5
-    button = { id = "clk_pause" x = 0.54 y = 0.075 w = 0.09 h = 0.052 text = "PAUSA" bind = "btn_pause_label" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_pause" }
-    button = { id = "clk_x1" x = 0.635 y = 0.075 w = 0.042 h = 0.052 text = "x1" style = "bg_button" text_color = "text_primary" on_click = "on_speed_1" }
-    button = { id = "clk_x2" x = 0.681 y = 0.075 w = 0.042 h = 0.052 text = "x2" style = "bg_button" text_color = "text_primary" on_click = "on_speed_2" }
-    button = { id = "clk_x3" x = 0.727 y = 0.075 w = 0.042 h = 0.052 text = "x3" style = "bg_button" text_color = "text_primary" on_click = "on_speed_3" }
-    button = { id = "clk_x4" x = 0.773 y = 0.075 w = 0.042 h = 0.052 text = "x4" style = "bg_button" text_color = "text_primary" on_click = "on_speed_4" }
-    button = { id = "clk_x5" x = 0.819 y = 0.075 w = 0.042 h = 0.052 text = "x5" style = "bg_button_primary" text_color = "text_dark" on_click = "on_speed_5" }
+    button = { id = "clk_pause" x = 0.540 y = 0.075 w = 0.090 h = 0.052 text = "PAUSA" bind = "btn_pause_label" style = "bg_button_active" text_color = "text_primary" on_click = "on_toggle_pause" }
+    button = { id = "clk_x1"    x = 0.635 y = 0.075 w = 0.042 h = 0.052 text = "x1" style = "bg_button" text_color = "text_primary" on_click = "on_speed_1" }
+    button = { id = "clk_x2"    x = 0.681 y = 0.075 w = 0.042 h = 0.052 text = "x2" style = "bg_button" text_color = "text_primary" on_click = "on_speed_2" }
+    button = { id = "clk_x3"    x = 0.727 y = 0.075 w = 0.042 h = 0.052 text = "x3" style = "bg_button" text_color = "text_primary" on_click = "on_speed_3" }
+    button = { id = "clk_x4"    x = 0.773 y = 0.075 w = 0.042 h = 0.052 text = "x4" style = "bg_button" text_color = "text_primary" on_click = "on_speed_4" }
+    button = { id = "clk_x5"    x = 0.819 y = 0.075 w = 0.042 h = 0.052 text = "x5" style = "bg_button_primary" text_color = "text_dark" on_click = "on_speed_5" }
 
-    button = { id = "btn_pause_popup" x = 0.88 y = 0.03 w = 0.09 h = 0.09 text = "MENÚ" style = "bg_button" text_color = "text_primary" on_click = "on_open_pause" }
+    button = { id = "btn_pause_popup" x = 0.880 y = 0.030 w = 0.090 h = 0.090 text = "MENÚ" style = "bg_button" text_color = "text_primary" on_click = "on_open_pause" }
+
+    # Franja táctica compacta de marchas y batallones (sin obstruir el globo 3D)
+    panel  = { id = "hud_march_bar"    x = 0.015 y = 0.148 w = 0.435 h = 0.050 style = "bg_panel" border = "border_bronze" }
+    label  = { id = "hud_march_lbl"    x = 0.025 y = 0.159 w = 0.325 h = 0.032 text = "Fuerza activa" bind = "hud_march_status" size = 11 color = "text_primary" align = "left" }
+    button = { id = "btn_cancel_march" x = 0.356 y = 0.154 w = 0.086 h = 0.038 text = "LIMPIAR" bind = "btn_cancel_march_txt" style = "bg_button" text_color = "text_primary" on_click = "on_cancel_march" }
 
     # Barra inferior izquierda: Modos de mapa (incluyendo PIB)
     panel = { id = "hud_mapmode_dock" x = 0.015 y = 0.80 w = 0.405 h = 0.18 style = "bg_panel" border = "border_bronze" }

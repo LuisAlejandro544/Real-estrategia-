@@ -4,9 +4,9 @@
 //! Subsistema de Inteligencia Artificial pesada en Rust.
 //! Mientras que `lua/ai_minor.lua` decide tratados diplomáticos y construcción ligera,
 //! este módulo asume las tareas computacionalmente intensivas para evitar cualquier lag:
-//!   - Pathfinding A* sobre el grafo real de 610 provincias usando distancia esférica (Haversine).
+//!   - Pathfinding A* sobre el grafo real de 4,198 provincias usando distancia esférica (Haversine).
 //!   - Evaluación de amenaza/oportunidad en fronteras activas durante conflictos.
-//!   - Despliegue y avance coordinado de divisiones hacia objetivos estratégicos enemigos.
+//!   - Despliegue realista mediante `MarchOrder` desde retaguardia hacia frentes activos.
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
@@ -48,7 +48,8 @@ fn spherical_heuristic(lon1: f32, lat1: f32, lon2: f32, lat2: f32) -> f32 {
     2.0 * a.sqrt().asin() * 57.29578
 }
 
-/// Encuentra la ruta óptima A* entre `start_id` y `goal_id` cruzando territorio propio o el objetivo hostil.
+/// Encuentra la ruta óptima A* entre `start_id` y `goal_id` cruzando territorio propio,
+/// aliado, provincias enemigas ya en guerra o el objetivo final.
 pub fn astar_shortest_path(
     state: &WorldState,
     start_id: u32,
@@ -90,8 +91,10 @@ pub fn astar_shortest_path(
             let Some(np) = state.province_by_id(n_id) else {
                 continue;
             };
-            // Permitir transitar por provincias propias o entrar al objetivo final
-            let traversable = np.owner_iso == nation_iso || n_id == goal_id;
+            let traversable = np.owner_iso == nation_iso
+                || n_id == goal_id
+                || state.are_allied(nation_iso, &np.owner_iso)
+                || state.is_at_war_with(nation_iso, &np.owner_iso);
             if !traversable {
                 continue;
             }
@@ -117,7 +120,8 @@ pub fn astar_shortest_path(
 }
 
 /// Ejecuta la IA militar pesada de Rust para `nation_iso`:
-/// evalúa fronteras en guerra, calcula rutas A* desde retaguardia y lanza ataques ventajosos.
+/// recluta refuerzos únicamente en sus centros logísticos si está en guerra,
+/// mueve batallones en tiempo real desde la retaguardia hacia el frente y lanza ataques tácticos.
 pub fn run_heavy_war_ai(state: &mut WorldState, nation_iso: &str) {
     let enemies: Vec<String> = state
         .nations
@@ -135,7 +139,9 @@ pub fn run_heavy_war_ai(state: &mut WorldState, nation_iso: &str) {
         return;
     }
 
-    // Recopilar objetivos fronterizos enemigos y calcular su puntuación estratégica
+    // Reclutamiento de guerra realista (solo en centros estratégicos y bajo tope nacional)
+    let _ = state.ai_recruit_realistic(nation_iso, "infantry");
+
     let mut best_target: Option<(u32, f32)> = None;
     let mut border_own_ids = Vec::new();
 
@@ -158,7 +164,7 @@ pub fn run_heavy_war_ai(state: &mut WorldState, nation_iso: &str) {
                     .unwrap_or(false)
             });
             if touches_us {
-                let score = (p.base_tax as f32) * 2.0 - (p.divisions as f32) * 3.0;
+                let score = (p.base_tax as f32) * 2.0 - (p.battalions as f32) * 3.0;
                 if best_target.map(|(_, s)| score > s).unwrap_or(true) {
                     best_target = Some((p.id, score));
                 }
@@ -166,54 +172,48 @@ pub fn run_heavy_war_ai(state: &mut WorldState, nation_iso: &str) {
         }
     }
 
-    // 1) Reforzar el frente desde la retaguardia usando A*
+    // 1) Reforzar el frente desde la retaguardia mediante marchas reales sobre el mapa
     if let Some(&front_id) = border_own_ids.first() {
         let rear_candidates: Vec<(u32, u32)> = state
             .provinces
             .iter()
-            .filter(|p| p.owner_iso == nation_iso && p.divisions > 2 && !border_own_ids.contains(&p.id))
-            .map(|p| (p.id, p.divisions))
+            .filter(|p| {
+                p.owner_iso == nation_iso
+                    && p.battalions > 1
+                    && !border_own_ids.contains(&p.id)
+            })
+            .map(|p| (p.id, p.battalions))
             .collect();
 
-        for (rear_id, divs) in rear_candidates.into_iter().take(2) {
-            if let Some(path) = astar_shortest_path(state, rear_id, front_id, nation_iso) {
-                if path.len() >= 2 {
-                    let next_hop = path[1];
-                    let move_amt = divs - 1;
-                    if let Some(r_mut) = state.province_by_id_mut(rear_id) {
-                        r_mut.divisions -= move_amt;
-                    }
-                    if let Some(n_mut) = state.province_by_id_mut(next_hop) {
-                        n_mut.divisions += move_amt;
-                    }
-                }
-            }
+        for (rear_id, bats) in rear_candidates.into_iter().take(2) {
+            let move_amt = (bats - 1).max(1);
+            let _ = state.dispatch_march(nation_iso, rear_id, front_id, Some(move_amt));
         }
     }
 
-    // 2) Ejecutar ataque táctico si una provincia fronteriza supera en fuerza al objetivo enemigo
+    // 2) Despachar ataque táctico en tiempo real si una provincia fronteriza supera al objetivo enemigo
     if let Some((target_id, _)) = best_target {
-        let target_divs = state
+        let target_bats = state
             .province_by_id(target_id)
-            .map(|p| p.divisions)
-            .unwrap_or(1);
+            .map(|p| p.battalions)
+            .unwrap_or(0);
         let attacker = state
             .province_by_id(target_id)
             .and_then(|t| {
                 t.neighbors.iter().copied().find(|&nid| {
                     state
                         .province_by_id(nid)
-                        .map(|np| np.owner_iso == nation_iso && np.divisions > target_divs + 1)
+                        .map(|np| np.owner_iso == nation_iso && np.battalions > target_bats)
                         .unwrap_or(false)
                 })
             });
         if let Some(src_id) = attacker {
             let sent = state
                 .province_by_id(src_id)
-                .map(|p| p.divisions - 1)
+                .map(|p| if p.battalions > 1 { p.battalions - 1 } else { 1 })
                 .unwrap_or(0);
             if sent > 0 {
-                state.resolve_province_attack(src_id, target_id, sent);
+                let _ = state.dispatch_march(nation_iso, src_id, target_id, Some(sent));
             }
         }
     }
