@@ -35,16 +35,34 @@ jobs:
         working-directory: rust_core
         run: cargo test --locked || cargo test
 
-      - name: Instalar Android SDK, Build Tools 36 y NDK r27
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;36.0.0 ndk;27.2.12479018'
-
-      - name: Configurar variables de entorno del NDK
+      - name: Configurar Android SDK, Build Tools 36 y NDK sincronizado
         run: |
-          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          NDK_DIR="${ANDROID_NDK_ROOT:-$SDK_ROOT/ndk/27.3.13750724}"
+          if [ ! -d "$NDK_DIR" ]; then
+            NDK_DIR=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          MISSING=""
+          [ -d "$SDK_ROOT/platforms/android-35" ] || MISSING="$MISSING platforms;android-35"
+          [ -d "$SDK_ROOT/build-tools/36.0.0" ] || MISSING="$MISSING build-tools;36.0.0"
+          [ -n "$NDK_DIR" ] && [ -d "$NDK_DIR" ] || MISSING="$MISSING ndk;27.3.13750724"
+          if [ -n "$MISSING" ]; then
+            ANDROID_CLI=$(command -v android || ls "$SDK_ROOT"/cmdline-tools/*/bin/android 2>/dev/null | sort -V | tail -n 1 || true)
+            SDKMGR=$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$ANDROID_CLI" ] && "$ANDROID_CLI" sdk --help >/dev/null 2>&1; then
+              yes | "$ANDROID_CLI" sdk install $MISSING >/dev/null
+            elif [ -n "$SDKMGR" ]; then
+              yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+              "$SDKMGR" $MISSING
+            fi
+          fi
+          if [ ! -d "$NDK_DIR" ]; then
+            NDK_DIR=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1)
+          fi
           echo "ANDROID_HOME=$SDK_ROOT" >> $GITHUB_ENV
-          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> $GITHUB_ENV
 
       - name: Instalar cargo-ndk
         run: cargo install cargo-ndk --locked

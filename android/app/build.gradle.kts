@@ -66,7 +66,7 @@ android {
     }
 
     sourceSets {
-        getByName("main") {
+        named("main") {
             jniLibs.srcDirs("src/main/jniLibs")
         }
     }
@@ -77,7 +77,7 @@ android {
     }
 }
 
-val rustCoreDir = rootProject.layout.projectDirectory.dir("../rust_core").asFile
+val rustCoreDir = layout.projectDirectory.dir("../../rust_core").asFile
 val jniLibsDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
 
 val buildRustCore by tasks.registering(Exec::class) {
@@ -86,6 +86,7 @@ val buildRustCore by tasks.registering(Exec::class) {
     workingDir = rustCoreDir
     commandLine(
         "cargo", "ndk",
+        "-P", "26",
         "-t", "arm64-v8a",
         "-t", "armeabi-v7a",
         "-t", "x86_64",
